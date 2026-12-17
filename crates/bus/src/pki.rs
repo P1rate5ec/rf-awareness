@@ -13,8 +13,8 @@
 use crate::BusError;
 use crate::keys::node_hex;
 use rcgen::{
-    BasicConstraints, CertificateParams, DistinguishedName, DnType, ExtendedKeyUsagePurpose, IsCa, Issuer, KeyPair,
-    KeyUsagePurpose, SanType,
+    BasicConstraints, CertificateParams, DistinguishedName, DnType, ExtendedKeyUsagePurpose, IsCa,
+    Issuer, KeyPair, KeyUsagePurpose, SanType,
 };
 use rfn_types::NodeId;
 use std::path::{Path, PathBuf};
@@ -35,7 +35,9 @@ pub struct CertKey {
 
 impl std::fmt::Debug for CertKey {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("CertKey").field("not_after", &self.not_after).finish_non_exhaustive()
+        f.debug_struct("CertKey")
+            .field("not_after", &self.not_after)
+            .finish_non_exhaustive()
     }
 }
 
@@ -99,18 +101,30 @@ impl Ca {
         let mut p = CertificateParams::default();
         p.distinguished_name = dn(name);
         p.is_ca = IsCa::Ca(BasicConstraints::Constrained(0));
-        p.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign, KeyUsagePurpose::DigitalSignature];
+        p.key_usages = vec![
+            KeyUsagePurpose::KeyCertSign,
+            KeyUsagePurpose::CrlSign,
+            KeyUsagePurpose::DigitalSignature,
+        ];
         p.not_before = now - Duration::hours(1);
         p.not_after = now + validity;
         let cert_pem = p.self_signed(&key)?.pem();
-        Ok(Self { issuer: Issuer::new(p, key), cert_pem, key_pem })
+        Ok(Self {
+            issuer: Issuer::new(p, key),
+            cert_pem,
+            key_pem,
+        })
     }
 
     /// Load an existing CA from its PEM certificate and PEM private key.
     pub fn from_pem(cert_pem: &str, key_pem: &str) -> Result<Self, BusError> {
         let key = KeyPair::from_pem(key_pem)?;
         let issuer = Issuer::from_ca_cert_pem(cert_pem, key)?;
-        Ok(Self { issuer, cert_pem: cert_pem.to_owned(), key_pem: key_pem.to_owned() })
+        Ok(Self {
+            issuer,
+            cert_pem: cert_pem.to_owned(),
+            key_pem: key_pem.to_owned(),
+        })
     }
 
     pub fn cert_pem(&self) -> String {
@@ -119,7 +133,11 @@ impl Ca {
 
     /// CA certificate + key (keep the key offline in production).
     pub fn cert_key(&self) -> CertKey {
-        CertKey { cert_pem: self.cert_pem(), key_pem: self.key_pem.clone(), not_after: OffsetDateTime::now_utc() }
+        CertKey {
+            cert_pem: self.cert_pem(),
+            key_pem: self.key_pem.clone(),
+            not_after: OffsetDateTime::now_utc(),
+        }
     }
 
     /// Write `ca.pem` (and `ca.key` when `with_key`) into `dir`. Returns the cert path.
@@ -152,16 +170,30 @@ impl Ca {
         p.not_before = now - Duration::hours(1);
         p.not_after = now + validity;
         let cert = p.signed_by(&key, &self.issuer)?;
-        Ok(CertKey { cert_pem: cert.pem(), key_pem: key.serialize_pem(), not_after: p.not_after })
+        Ok(CertKey {
+            cert_pem: cert.pem(),
+            key_pem: key.serialize_pem(),
+            not_after: p.not_after,
+        })
     }
 
     /// Client certificate for a hub/node: CN = node hex.
     pub fn issue_node(&self, node: &NodeId, validity: Duration) -> Result<CertKey, BusError> {
-        self.issue(&node_hex(node), vec![], vec![ExtendedKeyUsagePurpose::ClientAuth], validity)
+        self.issue(
+            &node_hex(node),
+            vec![],
+            vec![ExtendedKeyUsagePurpose::ClientAuth],
+            validity,
+        )
     }
 
     /// Server (router) certificate: CN = server node hex, SANs = DNS names / IP addresses.
-    pub fn issue_server(&self, node: &NodeId, sans: &[&str], validity: Duration) -> Result<CertKey, BusError> {
+    pub fn issue_server(
+        &self,
+        node: &NodeId,
+        sans: &[&str],
+        validity: Duration,
+    ) -> Result<CertKey, BusError> {
         let sans = sans
             .iter()
             .map(|s| match s.parse::<std::net::IpAddr>() {
@@ -172,7 +204,10 @@ impl Ca {
         self.issue(
             &node_hex(node),
             sans,
-            vec![ExtendedKeyUsagePurpose::ServerAuth, ExtendedKeyUsagePurpose::ClientAuth],
+            vec![
+                ExtendedKeyUsagePurpose::ServerAuth,
+                ExtendedKeyUsagePurpose::ClientAuth,
+            ],
             validity,
         )
     }
@@ -190,7 +225,13 @@ mod tests {
 
     fn cn(der: &[u8]) -> String {
         let (_, c) = X509Certificate::from_der(der).unwrap();
-        c.subject().iter_common_name().next().unwrap().as_str().unwrap().to_owned()
+        c.subject()
+            .iter_common_name()
+            .next()
+            .unwrap()
+            .as_str()
+            .unwrap()
+            .to_owned()
     }
 
     #[test]
@@ -218,12 +259,22 @@ mod tests {
     #[test]
     fn server_cert_sans() {
         let ca = Ca::generate("rfn test CA", CA_VALIDITY).unwrap();
-        let s = ca.issue_server(&NodeId([1; 16]), &["localhost", "127.0.0.1"], LEAF_VALIDITY).unwrap();
+        let s = ca
+            .issue_server(&NodeId([1; 16]), &["localhost", "127.0.0.1"], LEAF_VALIDITY)
+            .unwrap();
         let der = parse(&s.cert_pem);
         let (_, x) = X509Certificate::from_der(&der).unwrap();
         let san = x.subject_alternative_name().unwrap().unwrap().value;
-        assert!(san.general_names.iter().any(|g| matches!(g, GeneralName::DNSName("localhost"))));
-        assert!(san.general_names.iter().any(|g| matches!(g, GeneralName::IPAddress(b) if *b == [127, 0, 0, 1])));
+        assert!(
+            san.general_names
+                .iter()
+                .any(|g| matches!(g, GeneralName::DNSName("localhost")))
+        );
+        assert!(
+            san.general_names
+                .iter()
+                .any(|g| matches!(g, GeneralName::IPAddress(b) if *b == [127, 0, 0, 1]))
+        );
         let eku = x.extended_key_usage().unwrap().unwrap().value;
         assert!(eku.server_auth && eku.client_auth);
     }
@@ -245,12 +296,23 @@ mod tests {
         let ca_path = ca.write(dir.path(), false).unwrap();
         assert!(ca_path.exists() && !dir.path().join("ca.key").exists());
         let paths = leaf.write(dir.path(), "node").unwrap();
-        assert!(std::fs::read_to_string(&paths.cert).unwrap().starts_with("-----BEGIN CERTIFICATE-----"));
-        assert!(std::fs::read_to_string(&paths.key).unwrap().contains("PRIVATE KEY"));
+        assert!(
+            std::fs::read_to_string(&paths.cert)
+                .unwrap()
+                .starts_with("-----BEGIN CERTIFICATE-----")
+        );
+        assert!(
+            std::fs::read_to_string(&paths.key)
+                .unwrap()
+                .contains("PRIVATE KEY")
+        );
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            assert_eq!(std::fs::metadata(&paths.key).unwrap().permissions().mode() & 0o777, 0o600);
+            assert_eq!(
+                std::fs::metadata(&paths.key).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
         }
         // Debug never prints key material.
         assert!(!format!("{leaf:?}").contains("PRIVATE"));

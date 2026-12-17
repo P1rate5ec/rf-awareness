@@ -146,7 +146,14 @@ impl Store {
     /// `(node, seq)` is reported as [`InsertOutcome::Duplicate`] and not stored again.
     ///
     /// Remote ID operator fields go to `personal_info` only; nothing else keeps them.
-    pub async fn insert_event(&self, node: NodeId, seq: u64, ts: Timestamp, ev: &Event, received_ns: i64) -> Result<InsertOutcome> {
+    pub async fn insert_event(
+        &self,
+        node: NodeId,
+        seq: u64,
+        ts: Timestamp,
+        ev: &Event,
+        received_ns: i64,
+    ) -> Result<InsertOutcome> {
         let node_id = node_hex(&node);
         let seq = to_i64(seq, "seq")?;
         let ts_ns = to_i64(ts.unix_ns, "timestamp")?;
@@ -159,11 +166,12 @@ impl Store {
         if revoked.unwrap_or(0) != 0 {
             return Err(StoreError::NodeRevoked(node_id));
         }
-        let dup: Option<i64> = sqlx::query_scalar("SELECT id FROM events WHERE node_id = ? AND seq = ?")
-            .bind(&node_id)
-            .bind(seq)
-            .fetch_optional(&mut *tx)
-            .await?;
+        let dup: Option<i64> =
+            sqlx::query_scalar("SELECT id FROM events WHERE node_id = ? AND seq = ?")
+                .bind(&node_id)
+                .bind(seq)
+                .fetch_optional(&mut *tx)
+                .await?;
         if dup.is_some() {
             return Ok(InsertOutcome::Duplicate);
         }
@@ -174,7 +182,10 @@ impl Store {
             && (r.operator_id.is_some() || r.operator_position.is_some())
         {
             // Writing is not a read: R5 audits reads. Values are never logged.
-            let op_id = r.operator_id.as_ref().map(|p| p.expose().as_str().to_owned());
+            let op_id = r
+                .operator_id
+                .as_ref()
+                .map(|p| p.expose().as_str().to_owned());
             let op_pos = r.operator_position.as_ref().map(|p| *p.expose());
             let id: i64 = sqlx::query_scalar(
                 "INSERT INTO personal_info (ts_ns, operator_id, op_lat_e7, op_lon_e7, op_alt_dm) \
@@ -257,11 +268,13 @@ impl Store {
             Event::ChannelStats(_) | Event::FloorRise(_) | Event::Health(_) => {}
         }
 
-        sqlx::query("UPDATE nodes SET last_seen_ns = MAX(COALESCE(last_seen_ns, 0), ?) WHERE id = ?")
-            .bind(received_ns)
-            .bind(&node_id)
-            .execute(&mut *tx)
-            .await?;
+        sqlx::query(
+            "UPDATE nodes SET last_seen_ns = MAX(COALESCE(last_seen_ns, 0), ?) WHERE id = ?",
+        )
+        .bind(received_ns)
+        .bind(&node_id)
+        .execute(&mut *tx)
+        .await?;
         tx.commit().await?;
 
         Ok(InsertOutcome::Inserted(StoredEvent {
@@ -286,20 +299,32 @@ impl Store {
         rows.into_iter().map(row_to_event).collect()
     }
 
-    pub async fn detections_since(&self, since_ns: i64, limit: i64) -> Result<Vec<DetectionRecord>> {
-        Ok(sqlx::query_as("SELECT * FROM detections WHERE ts_ns >= ? ORDER BY ts_ns, id LIMIT ?")
-            .bind(since_ns)
-            .bind(limit)
-            .fetch_all(&self.pool)
-            .await?)
+    pub async fn detections_since(
+        &self,
+        since_ns: i64,
+        limit: i64,
+    ) -> Result<Vec<DetectionRecord>> {
+        Ok(
+            sqlx::query_as("SELECT * FROM detections WHERE ts_ns >= ? ORDER BY ts_ns, id LIMIT ?")
+                .bind(since_ns)
+                .bind(limit)
+                .fetch_all(&self.pool)
+                .await?,
+        )
     }
 
-    pub async fn rid_observations_since(&self, since_ns: i64, limit: i64) -> Result<Vec<RidRecord>> {
-        Ok(sqlx::query_as("SELECT * FROM rid_observations WHERE ts_ns >= ? ORDER BY ts_ns, id LIMIT ?")
-            .bind(since_ns)
-            .bind(limit)
-            .fetch_all(&self.pool)
-            .await?)
+    pub async fn rid_observations_since(
+        &self,
+        since_ns: i64,
+        limit: i64,
+    ) -> Result<Vec<RidRecord>> {
+        Ok(sqlx::query_as(
+            "SELECT * FROM rid_observations WHERE ts_ns >= ? ORDER BY ts_ns, id LIMIT ?",
+        )
+        .bind(since_ns)
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await?)
     }
 
     pub async fn insert_alert(&self, a: &NewAlert) -> Result<AlertRecord> {
@@ -325,10 +350,12 @@ impl Store {
     }
 
     pub async fn alerts_since(&self, since_ns: i64, limit: i64) -> Result<Vec<AlertRecord>> {
-        Ok(sqlx::query_as("SELECT * FROM alerts WHERE ts_ns >= ? ORDER BY ts_ns, id LIMIT ?")
-            .bind(since_ns)
-            .bind(limit)
-            .fetch_all(&self.pool)
-            .await?)
+        Ok(
+            sqlx::query_as("SELECT * FROM alerts WHERE ts_ns >= ? ORDER BY ts_ns, id LIMIT ?")
+                .bind(since_ns)
+                .bind(limit)
+                .fetch_all(&self.pool)
+                .await?,
+        )
     }
 }

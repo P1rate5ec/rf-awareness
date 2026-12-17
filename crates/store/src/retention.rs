@@ -24,7 +24,13 @@ pub struct RetentionPolicy {
 
 impl Default for RetentionPolicy {
     fn default() -> Self {
-        Self { events_days: 30, detections_days: 30, rid_observations_days: 30, personal_info_days: 7, alerts_days: 90 }
+        Self {
+            events_days: 30,
+            detections_days: 30,
+            rid_observations_days: 30,
+            personal_info_days: 7,
+            alerts_days: 90,
+        }
     }
 }
 
@@ -46,7 +52,11 @@ impl Store {
     /// Delete everything older than the policy relative to `now_ns` (row time = event
     /// timestamp `ts_ns`). Personal info is also unlinked from RID observations.
     /// Appends an audit row `retention.run` with the deleted counts (no row content).
-    pub async fn run_retention(&self, policy: &RetentionPolicy, now_ns: i64) -> Result<RetentionReport> {
+    pub async fn run_retention(
+        &self,
+        policy: &RetentionPolicy,
+        now_ns: i64,
+    ) -> Result<RetentionReport> {
         let mut tx = self.pool.begin().await?;
         let pi_cut = cutoff(now_ns, policy.personal_info_days);
         sqlx::query(
@@ -82,10 +92,17 @@ impl Store {
             .await?
             .rows_affected();
         tx.commit().await?;
-        let report = RetentionReport { events, detections, rid_observations, personal_info, alerts };
+        let report = RetentionReport {
+            events,
+            detections,
+            rid_observations,
+            personal_info,
+            alerts,
+        };
         let target = serde_json::to_string(&report)?;
         let reason = serde_json::to_string(policy)?;
-        self.append_audit(now_ns, "system", "retention.run", &target, &reason).await?;
+        self.append_audit(now_ns, "system", "retention.run", &target, &reason)
+            .await?;
         tracing::info!(?report, "retention run");
         Ok(report)
     }

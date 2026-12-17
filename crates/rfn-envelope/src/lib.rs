@@ -13,10 +13,12 @@
 //! See section 4.4 of the implementation plan ("Messaging and security").
 #![cfg_attr(not(any(feature = "std", test)), no_std)]
 
-use ed25519_dalek::{Signature, Signer as _, SigningKey};
 pub use ed25519_dalek::VerifyingKey;
+use ed25519_dalek::{Signature, Signer as _, SigningKey};
 use heapless::Vec;
-use rfn_types::{ENVELOPE_VERSION, Envelope, Event, MAX_PAYLOAD, NodeId, SCHEMA_VERSION, Timestamp};
+use rfn_types::{
+    ENVELOPE_VERSION, Envelope, Event, MAX_PAYLOAD, NodeId, SCHEMA_VERSION, Timestamp,
+};
 
 /// Upper bound of the postcard encoding of [`Envelope::signed_part`]:
 /// v(1) + node(16) + seq(10) + ts(10 + 1) + schema(3) + payload len(2) + payload.
@@ -53,14 +55,18 @@ pub struct Signer {
 impl core::fmt::Debug for Signer {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         // Never print the secret key.
-        f.debug_struct("Signer").field("verifying_key", &self.key.verifying_key()).finish()
+        f.debug_struct("Signer")
+            .field("verifying_key", &self.key.verifying_key())
+            .finish()
     }
 }
 
 impl Signer {
     /// Build a signer from a 32-byte Ed25519 secret seed (from the device RNG or key store).
     pub fn from_seed(seed: [u8; 32]) -> Self {
-        Self { key: SigningKey::from_bytes(&seed) }
+        Self {
+            key: SigningKey::from_bytes(&seed),
+        }
     }
 
     /// The public key to register in the provisioning database.
@@ -76,7 +82,15 @@ impl Signer {
             _ => Error::Encode,
         })?;
         let payload = Vec::from_slice(used).map_err(|_| Error::PayloadTooLarge)?;
-        let mut env = Envelope { v: ENVELOPE_VERSION, node, seq, ts, schema: SCHEMA_VERSION, payload, sig: [0u8; 64] };
+        let mut env = Envelope {
+            v: ENVELOPE_VERSION,
+            node,
+            seq,
+            ts,
+            schema: SCHEMA_VERSION,
+            payload,
+            sig: [0u8; 64],
+        };
         let mut sbuf = [0u8; MAX_SIGNED_LEN];
         let msg = postcard::to_slice(&env.signed_part(), &mut sbuf).map_err(|_| Error::Encode)?;
         env.sig = self.key.sign(msg).to_bytes();
@@ -98,7 +112,8 @@ pub fn verify(env: &Envelope, key: &VerifyingKey) -> Result<Event> {
     let mut sbuf = [0u8; MAX_SIGNED_LEN];
     let msg = postcard::to_slice(&env.signed_part(), &mut sbuf).map_err(|_| Error::Encode)?;
     let sig = Signature::from_bytes(&env.sig);
-    key.verify_strict(msg, &sig).map_err(|_| Error::BadSignature)?;
+    key.verify_strict(msg, &sig)
+        .map_err(|_| Error::BadSignature)?;
     let (ev, rest) = postcard::take_from_bytes::<Event>(&env.payload).map_err(|_| Error::Decode)?;
     if !rest.is_empty() {
         return Err(Error::TrailingBytes);
@@ -145,7 +160,10 @@ pub struct ReplayWindow {
 
 impl ReplayWindow {
     pub const fn new() -> Self {
-        Self { top: None, bitmap: 0 }
+        Self {
+            top: None,
+            bitmap: 0,
+        }
     }
 
     /// Highest sequence number accepted so far.
@@ -176,7 +194,11 @@ impl ReplayWindow {
             Some(top) if seq <= top => self.bitmap |= 1u64 << (top - seq),
             Some(top) => {
                 let shift = seq - top;
-                self.bitmap = if shift >= REPLAY_WINDOW { 0 } else { self.bitmap << shift };
+                self.bitmap = if shift >= REPLAY_WINDOW {
+                    0
+                } else {
+                    self.bitmap << shift
+                };
                 self.bitmap |= 1;
                 self.top = Some(seq);
             }
@@ -197,7 +219,9 @@ pub struct ReplayTable<const N: usize> {
 
 impl<const N: usize> ReplayTable<N> {
     pub fn new() -> Self {
-        Self { map: heapless::FnvIndexMap::new() }
+        Self {
+            map: heapless::FnvIndexMap::new(),
+        }
     }
     /// Record `seq` for `node` if fresh.
     pub fn accept(&mut self, node: NodeId, seq: u64) -> core::result::Result<(), ReplayError> {
@@ -206,7 +230,9 @@ impl<const N: usize> ReplayTable<N> {
         }
         let mut w = ReplayWindow::new();
         w.accept(seq)?;
-        self.map.insert(node, w).map_err(|_| ReplayError::TableFull)?;
+        self.map
+            .insert(node, w)
+            .map_err(|_| ReplayError::TableFull)?;
         Ok(())
     }
     pub fn window(&self, node: &NodeId) -> Option<&ReplayWindow> {

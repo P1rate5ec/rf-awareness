@@ -46,7 +46,11 @@ pub struct TokenConfig {
 
 impl std::fmt::Debug for TokenConfig {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("TokenConfig").field("name", &self.name).field("token", &"<redacted>").field("role", &self.role).finish()
+        f.debug_struct("TokenConfig")
+            .field("name", &self.name)
+            .field("token", &"<redacted>")
+            .field("role", &self.role)
+            .finish()
     }
 }
 
@@ -97,7 +101,10 @@ impl Config {
         warn_if_world_readable(path);
         let c = Self::from_toml_str(&std::fs::read_to_string(path)?)?;
         if let Some(t) = c.tokens.iter().find(|t| t.token.contains("change-me")) {
-            return Err(ConfigError::Invalid(format!("token for '{}' is still the example value", t.name)));
+            return Err(ConfigError::Invalid(format!(
+                "token for '{}' is still the example value",
+                t.name
+            )));
         }
         Ok(c)
     }
@@ -106,13 +113,19 @@ impl Config {
         let mut seen = std::collections::HashSet::new();
         for t in &self.tokens {
             if t.token.len() < MIN_TOKEN_LEN {
-                return Err(ConfigError::Invalid(format!("token for '{}' is shorter than {MIN_TOKEN_LEN} chars", t.name)));
+                return Err(ConfigError::Invalid(format!(
+                    "token for '{}' is shorter than {MIN_TOKEN_LEN} chars",
+                    t.name
+                )));
             }
             if t.name.trim().is_empty() {
                 return Err(ConfigError::Invalid("token name must not be empty".into()));
             }
             if !seen.insert(t.token.as_str()) {
-                return Err(ConfigError::Invalid(format!("token for '{}' is used twice", t.name)));
+                return Err(ConfigError::Invalid(format!(
+                    "token for '{}' is used twice",
+                    t.name
+                )));
             }
         }
         for n in &self.nodes {
@@ -120,7 +133,9 @@ impl Config {
             n.public_key()?;
         }
         if self.retention_interval_s == 0 {
-            return Err(ConfigError::Invalid("retention_interval_s must be > 0".into()));
+            return Err(ConfigError::Invalid(
+                "retention_interval_s must be > 0".into(),
+            ));
         }
         Ok(())
     }
@@ -129,13 +144,15 @@ impl Config {
 impl NodeConfig {
     pub fn node_id(&self) -> Result<rfn_types::NodeId, ConfigError> {
         let mut b = [0u8; 16];
-        hex::decode_to_slice(&self.id, &mut b).map_err(|e| ConfigError::Invalid(format!("node id '{}': {e}", self.id)))?;
+        hex::decode_to_slice(&self.id, &mut b)
+            .map_err(|e| ConfigError::Invalid(format!("node id '{}': {e}", self.id)))?;
         Ok(rfn_types::NodeId(b))
     }
     pub fn public_key(&self) -> Result<[u8; 32], ConfigError> {
         let mut b = [0u8; 32];
-        hex::decode_to_slice(&self.public_key, &mut b)
-            .map_err(|e| ConfigError::Invalid(format!("public key of node '{}': {e}", self.name)))?;
+        hex::decode_to_slice(&self.public_key, &mut b).map_err(|e| {
+            ConfigError::Invalid(format!("public key of node '{}': {e}", self.name))
+        })?;
         Ok(b)
     }
 }
@@ -171,8 +188,12 @@ mod tests {
         let c = Config::from_toml_str("db_path = \":memory:\"").unwrap();
         assert_eq!(c.bind, default_bind());
         assert_eq!(c.retention, RetentionPolicy::default());
-        let short = "db_path = \"x\"\n[[tokens]]\nname = \"a\"\ntoken = \"short\"\nrole = \"viewer\"\n";
-        assert!(matches!(Config::from_toml_str(short), Err(ConfigError::Invalid(_))));
+        let short =
+            "db_path = \"x\"\n[[tokens]]\nname = \"a\"\ntoken = \"short\"\nrole = \"viewer\"\n";
+        assert!(matches!(
+            Config::from_toml_str(short),
+            Err(ConfigError::Invalid(_))
+        ));
         let bad_role = "db_path = \"x\"\n[[tokens]]\nname = \"a\"\ntoken = \"0123456789abcdef\"\nrole = \"root\"\n";
         assert!(Config::from_toml_str(bad_role).is_err());
         let custom = "db_path = \"x\"\n[retention]\npersonal_info_days = 3\n";

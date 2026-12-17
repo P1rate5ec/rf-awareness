@@ -89,7 +89,9 @@ pub struct Publisher {
 
 impl std::fmt::Debug for Publisher {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Publisher").field("site", &self.inner.site).finish_non_exhaustive()
+        f.debug_struct("Publisher")
+            .field("site", &self.inner.site)
+            .finish_non_exhaustive()
     }
 }
 
@@ -111,7 +113,10 @@ impl Publisher {
         let p = Self::with_queue(cfg)?;
         let inner = p.inner.clone();
         let mut shutdown = p.shutdown.subscribe();
-        let (init, max) = (Duration::from_millis(bus.retry_init_ms.max(1)), Duration::from_millis(bus.retry_max_ms.max(1)));
+        let (init, max) = (
+            Duration::from_millis(bus.retry_init_ms.max(1)),
+            Duration::from_millis(bus.retry_max_ms.max(1)),
+        );
         tokio::spawn(async move {
             let mut backoff = init;
             loop {
@@ -121,7 +126,9 @@ impl Publisher {
                         inner.notify.notify_one();
                         return;
                     }
-                    Err(e) => tracing::info!(error = %e, "bus not reachable yet; envelopes stay queued"),
+                    Err(e) => {
+                        tracing::info!(error = %e, "bus not reachable yet; envelopes stay queued")
+                    }
                 }
                 tokio::select! {
                     _ = tokio::time::sleep(backoff) => {}
@@ -158,19 +165,28 @@ impl Publisher {
         });
         let (shutdown, rx) = watch::channel(false);
         let task = tokio::spawn(drain(inner.clone(), rx));
-        Ok(Self { inner, shutdown, task: Some(task) })
+        Ok(Self {
+            inner,
+            shutdown,
+            task: Some(task),
+        })
     }
 
     /// Queue and publish an envelope on the stream matching its event.
     pub async fn publish(&self, env: &Envelope) -> Result<Dropped, BusError> {
-        let ev = env.event().map_err(|_| BusError::Envelope(rfn_envelope::Error::Decode))?;
+        let ev = env
+            .event()
+            .map_err(|_| BusError::Envelope(rfn_envelope::Error::Decode))?;
         self.publish_on(env, Stream::for_event(&ev)).await
     }
 
     /// Queue and publish an envelope on an explicit uplink stream.
     pub async fn publish_on(&self, env: &Envelope, stream: Stream) -> Result<Dropped, BusError> {
         if !Stream::UPLINK.contains(&stream) {
-            return Err(BusError::InvalidKey(format!("{} is not an uplink stream", stream.as_str())));
+            return Err(BusError::InvalidKey(format!(
+                "{} is not an uplink stream",
+                stream.as_str()
+            )));
         }
         let bytes = rfn_envelope::encode(env)?;
         lock(&self.inner.nodes).insert(env.node);
@@ -264,9 +280,11 @@ async fn put(session: &Session, site: &str, e: &Entry) -> Result<(), BusError> {
     let key = keys::key(site, &e.node, e.stream);
     let b = session.put(key, e.bytes.clone());
     let b = if e.stream.is_best_effort() {
-        b.congestion_control(CongestionControl::Drop).priority(Priority::Data)
+        b.congestion_control(CongestionControl::Drop)
+            .priority(Priority::Data)
     } else {
-        b.congestion_control(CongestionControl::Block).priority(Priority::DataHigh)
+        b.congestion_control(CongestionControl::Block)
+            .priority(Priority::DataHigh)
     };
     b.await?;
     Ok(())
@@ -282,7 +300,9 @@ async fn drain(inner: Arc<Inner>, mut shutdown: watch::Receiver<bool>) {
             _ = tokio::time::sleep(inner.cfg.poll_interval) => {}
             _ = shutdown.changed() => return,
         }
-        let Some(session) = inner.session.get() else { continue };
+        let Some(session) = inner.session.get() else {
+            continue;
+        };
         if let Err(e) = ensure_ack_subs(&inner, session).await {
             tracing::warn!(error = %e, "ack subscription failed; will retry");
             continue;
@@ -295,7 +315,10 @@ async fn drain(inner: Arc<Inner>, mut shutdown: watch::Receiver<bool>) {
         let now = Instant::now();
         let mut rewind = false;
         if conn != last_conn {
-            tracing::info!(links = conn.len(), "bus connectivity changed, re-sending unacked envelopes");
+            tracing::info!(
+                links = conn.len(),
+                "bus connectivity changed, re-sending unacked envelopes"
+            );
             last_conn = conn;
             rewind = true;
         } else {

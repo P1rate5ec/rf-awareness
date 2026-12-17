@@ -53,7 +53,9 @@ impl Store {
     /// Record consent for a channel. Audited (actor = `granted_by`).
     pub async fn add_consent(&self, c: &NewConsent) -> Result<i64> {
         if c.channel.is_empty() || c.document_ref.is_empty() {
-            return Err(StoreError::Invalid("consent needs a channel and a document reference"));
+            return Err(StoreError::Invalid(
+                "consent needs a channel and a document reference",
+            ));
         }
         let id: i64 = sqlx::query_scalar(
             "INSERT INTO consent_records (channel, customer, granted_by, document_ref, scope, granted_ns) \
@@ -67,25 +69,51 @@ impl Store {
         .bind(c.granted_ns)
         .fetch_one(&self.pool)
         .await?;
-        self.append_audit(c.granted_ns, &c.granted_by, "consent.grant", &format!("consent:{id}"), &c.document_ref)
-            .await?;
+        self.append_audit(
+            c.granted_ns,
+            &c.granted_by,
+            "consent.grant",
+            &format!("consent:{id}"),
+            &c.document_ref,
+        )
+        .await?;
         Ok(id)
     }
 
     /// Revoke a consent record. Audited.
-    pub async fn revoke_consent(&self, id: i64, actor: &str, reason: &str, now_ns: i64) -> Result<bool> {
-        self.append_audit(now_ns, actor, "consent.revoke", &format!("consent:{id}"), reason).await?;
-        let r = sqlx::query("UPDATE consent_records SET revoked_ns = ? WHERE id = ? AND revoked_ns IS NULL")
-            .bind(now_ns)
-            .bind(id)
-            .execute(&self.pool)
-            .await?;
+    pub async fn revoke_consent(
+        &self,
+        id: i64,
+        actor: &str,
+        reason: &str,
+        now_ns: i64,
+    ) -> Result<bool> {
+        self.append_audit(
+            now_ns,
+            actor,
+            "consent.revoke",
+            &format!("consent:{id}"),
+            reason,
+        )
+        .await?;
+        let r = sqlx::query(
+            "UPDATE consent_records SET revoked_ns = ? WHERE id = ? AND revoked_ns IS NULL",
+        )
+        .bind(now_ns)
+        .bind(id)
+        .execute(&self.pool)
+        .await?;
         Ok(r.rows_affected() > 0)
     }
 
     /// The consent in force for `channel` and `scope` at `now_ns`, if any.
     /// `Content` consent also covers `Metadata`.
-    pub async fn active_consent(&self, channel: &str, scope: ConsentScope, now_ns: i64) -> Result<Option<ConsentRecord>> {
+    pub async fn active_consent(
+        &self,
+        channel: &str,
+        scope: ConsentScope,
+        now_ns: i64,
+    ) -> Result<Option<ConsentRecord>> {
         let q = match scope {
             ConsentScope::Metadata => {
                 "SELECT * FROM consent_records WHERE channel = ? AND granted_ns <= ? \
@@ -96,6 +124,11 @@ impl Store {
                  AND (revoked_ns IS NULL OR revoked_ns > ?) ORDER BY granted_ns DESC LIMIT 1"
             }
         };
-        Ok(sqlx::query_as(q).bind(channel).bind(now_ns).bind(now_ns).fetch_optional(&self.pool).await?)
+        Ok(sqlx::query_as(q)
+            .bind(channel)
+            .bind(now_ns)
+            .bind(now_ns)
+            .fetch_optional(&self.pool)
+            .await?)
     }
 }

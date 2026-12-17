@@ -22,7 +22,14 @@ pub enum Stream {
 }
 
 impl Stream {
-    pub const ALL: [Stream; 6] = [Stream::Rid, Stream::Det, Stream::Psd, Stream::Health, Stream::Cfg, Stream::Ack];
+    pub const ALL: [Stream; 6] = [
+        Stream::Rid,
+        Stream::Det,
+        Stream::Psd,
+        Stream::Health,
+        Stream::Cfg,
+        Stream::Ack,
+    ];
     /// Streams a hub publishes on.
     pub const UPLINK: [Stream; 4] = [Stream::Rid, Stream::Det, Stream::Psd, Stream::Health];
     /// Streams without personal information (safe for dashboards / the MQTT bridge).
@@ -69,7 +76,11 @@ pub fn node_hex(node: &NodeId) -> String {
 
 /// Parse 32 hex characters back into a node id.
 pub fn parse_node_hex(s: &str) -> Option<NodeId> {
-    if s.len() != 32 || !s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
+    if s.len() != 32
+        || !s
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
         return None;
     }
     let mut out = [0u8; 16];
@@ -81,7 +92,11 @@ pub fn parse_node_hex(s: &str) -> Option<NodeId> {
 
 /// Validate a site name: one non-empty chunk, `[A-Za-z0-9_-]` only (no wildcards or `/`).
 pub fn validate_site(site: &str) -> Result<(), BusError> {
-    if site.is_empty() || !site.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') {
+    if site.is_empty()
+        || !site
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    {
         return Err(BusError::InvalidKey(format!("invalid site name {site:?}")));
     }
     Ok(())
@@ -89,7 +104,12 @@ pub fn validate_site(site: &str) -> Result<(), BusError> {
 
 /// `rfn/v1/{site}/{node}/{stream}`.
 pub fn key(site: &str, node: &NodeId, stream: Stream) -> String {
-    format!("{}/{site}/{}/{}", keys::PREFIX, node_hex(node), stream.as_str())
+    format!(
+        "{}/{site}/{}/{}",
+        keys::PREFIX,
+        node_hex(node),
+        stream.as_str()
+    )
 }
 
 /// `rfn/v1/{site}/{node}/**` (everything for one node).
@@ -132,22 +152,39 @@ pub fn parse_key(k: &str) -> Option<ParsedKey<'_>> {
 mod tests {
     use super::*;
 
-    const N: NodeId = NodeId([0xde, 0xad, 0xbe, 0xef, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0xff]);
+    const N: NodeId = NodeId([
+        0xde, 0xad, 0xbe, 0xef, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0xff,
+    ]);
 
     #[test]
     fn builds_and_parses() {
         let k = key("site-1", &N, Stream::Det);
         assert_eq!(k, "rfn/v1/site-1/deadbeef000102030405060708090aff/det");
         let p = parse_key(&k).unwrap();
-        assert_eq!(p, ParsedKey { site: "site-1", node: N, stream: Stream::Det });
+        assert_eq!(
+            p,
+            ParsedKey {
+                site: "site-1",
+                node: N,
+                stream: Stream::Det
+            }
+        );
         assert_eq!(site_all("s"), "rfn/v1/s/**");
-        assert_eq!(node_all("s", &N), "rfn/v1/s/deadbeef000102030405060708090aff/**");
+        assert_eq!(
+            node_all("s", &N),
+            "rfn/v1/s/deadbeef000102030405060708090aff/**"
+        );
         assert_eq!(site_stream("s", Stream::Ack), "rfn/v1/s/*/ack");
         for s in Stream::ALL {
             assert_eq!(Stream::parse(s.as_str()), Some(s));
         }
         // All built keys are valid zenoh key expressions.
-        for k in [key("s", &N, Stream::Psd), site_all("s"), node_all("s", &N), site_stream("s", Stream::Rid)] {
+        for k in [
+            key("s", &N, Stream::Psd),
+            site_all("s"),
+            node_all("s", &N),
+            site_stream("s", Stream::Rid),
+        ] {
             zenoh::key_expr::KeyExpr::try_from(k).unwrap();
         }
     }
@@ -159,7 +196,10 @@ mod tests {
         assert!(parse_key("rfn/v1/s/deadbeef000102030405060708090aff/det/extra").is_none());
         assert!(parse_key("rfn/v2/s/deadbeef000102030405060708090aff/det").is_none());
         assert!(parse_node_hex("zz").is_none());
-        assert!(parse_node_hex("DEADBEEF000102030405060708090AFF").is_none(), "CN form is lowercase only");
+        assert!(
+            parse_node_hex("DEADBEEF000102030405060708090AFF").is_none(),
+            "CN form is lowercase only"
+        );
         assert!(validate_site("a/b").is_err());
         assert!(validate_site("*").is_err());
         assert!(validate_site("").is_err());

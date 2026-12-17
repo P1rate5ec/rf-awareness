@@ -85,7 +85,10 @@ impl Store {
             .connect_with(opts)
             .await?;
         sqlx::migrate!("./migrations/sqlite").run(&pool).await?;
-        Ok(Self { pool, audit_lock: Arc::new(tokio::sync::Mutex::new(())) })
+        Ok(Self {
+            pool,
+            audit_lock: Arc::new(tokio::sync::Mutex::new(())),
+        })
     }
 
     /// The underlying pool (tests and admin tooling only).
@@ -101,7 +104,9 @@ impl Store {
 
 /// Current UTC time in Unix nanoseconds as stored (i64).
 pub fn now_ns() -> i64 {
-    let d = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+    let d = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
     i64::try_from(d.as_nanos()).unwrap_or(i64::MAX)
 }
 

@@ -62,20 +62,41 @@ impl Store {
     }
 
     /// Revoke a node (stolen or decommissioned). Audited. Later events from it are refused.
-    pub async fn revoke_node(&self, id: &NodeId, actor: &str, reason: &str, now_ns: i64) -> Result<bool> {
+    pub async fn revoke_node(
+        &self,
+        id: &NodeId,
+        actor: &str,
+        reason: &str,
+        now_ns: i64,
+    ) -> Result<bool> {
         let hexid = node_hex(id);
-        self.append_audit(now_ns, actor, "node.revoke", &format!("node:{hexid}"), reason).await?;
-        let r = sqlx::query("UPDATE nodes SET revoked = 1 WHERE id = ?").bind(hexid).execute(&self.pool).await?;
+        self.append_audit(
+            now_ns,
+            actor,
+            "node.revoke",
+            &format!("node:{hexid}"),
+            reason,
+        )
+        .await?;
+        let r = sqlx::query("UPDATE nodes SET revoked = 1 WHERE id = ?")
+            .bind(hexid)
+            .execute(&self.pool)
+            .await?;
         Ok(r.rows_affected() > 0)
     }
 
     pub async fn list_nodes(&self) -> Result<Vec<NodeRecord>> {
-        let rows = sqlx::query("SELECT * FROM nodes ORDER BY name, id").fetch_all(&self.pool).await?;
+        let rows = sqlx::query("SELECT * FROM nodes ORDER BY name, id")
+            .fetch_all(&self.pool)
+            .await?;
         rows.into_iter().map(row_to_node).collect()
     }
 
     pub async fn get_node(&self, id: &NodeId) -> Result<Option<NodeRecord>> {
-        let r = sqlx::query("SELECT * FROM nodes WHERE id = ?").bind(node_hex(id)).fetch_optional(&self.pool).await?;
+        let r = sqlx::query("SELECT * FROM nodes WHERE id = ?")
+            .bind(node_hex(id))
+            .fetch_optional(&self.pool)
+            .await?;
         r.map(row_to_node).transpose()
     }
 }

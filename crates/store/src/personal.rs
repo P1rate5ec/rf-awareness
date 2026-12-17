@@ -39,10 +39,18 @@ impl<'a> PersonalInfoReader<'a> {
             return Err(StoreError::Invalid("actor is required"));
         }
         if reason.trim().is_empty() {
-            return Err(StoreError::Invalid("a reason is required to read personal info"));
+            return Err(StoreError::Invalid(
+                "a reason is required to read personal info",
+            ));
         }
         self.store
-            .append_audit(now_ns(), actor, "personal_info.read", &format!("personal_info:{id}"), reason)
+            .append_audit(
+                now_ns(),
+                actor,
+                "personal_info.read",
+                &format!("personal_info:{id}"),
+                reason,
+            )
             .await?;
         let row = sqlx::query(
             "SELECT id, ts_ns, operator_id, op_lat_e7, op_lon_e7, op_alt_dm FROM personal_info WHERE id = ?",
@@ -56,7 +64,11 @@ impl<'a> PersonalInfoReader<'a> {
         let lon: Option<i32> = r.try_get("op_lon_e7")?;
         let alt: Option<i32> = r.try_get("op_alt_dm")?;
         let pos = match (lat, lon) {
-            (Some(lat_e7), Some(lon_e7)) => Some(PersonalInfo::new(GeoPoint { lat_e7, lon_e7, alt_dm: alt })),
+            (Some(lat_e7), Some(lon_e7)) => Some(PersonalInfo::new(GeoPoint {
+                lat_e7,
+                lon_e7,
+                alt_dm: alt,
+            })),
             _ => None,
         };
         Ok(Some(PersonalRecord {

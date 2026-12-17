@@ -35,7 +35,9 @@ pub struct EnvelopeSubscriber {
 
 impl std::fmt::Debug for EnvelopeSubscriber {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("EnvelopeSubscriber").field("rejected", &self.rejected()).finish()
+        f.debug_struct("EnvelopeSubscriber")
+            .field("rejected", &self.rejected())
+            .finish()
     }
 }
 
@@ -47,7 +49,10 @@ impl EnvelopeSubscriber {
         capacity: usize,
     ) -> Result<(Self, mpsc::Receiver<Received>), BusError> {
         keys::validate_site(site)?;
-        let sub = session.declare_subscriber(keys::site_all(site)).with(FifoChannel::new(capacity)).await?;
+        let sub = session
+            .declare_subscriber(keys::site_all(site))
+            .with(FifoChannel::new(capacity))
+            .await?;
         let (tx, rx) = mpsc::channel(capacity);
         let rejected = Arc::new(AtomicU64::new(0));
         let rej = rejected.clone();
@@ -73,7 +78,15 @@ impl EnvelopeSubscriber {
                     rej.fetch_add(1, Ordering::Relaxed);
                     continue;
                 }
-                if tx.send(Received { node: pk.node, stream: pk.stream, envelope: env }).await.is_err() {
+                if tx
+                    .send(Received {
+                        node: pk.node,
+                        stream: pk.stream,
+                        envelope: env,
+                    })
+                    .await
+                    .is_err()
+                {
                     break;
                 }
             }
@@ -109,14 +122,20 @@ pub struct Acker {
 
 impl std::fmt::Debug for Acker {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Acker").field("site", &self.inner.site).finish_non_exhaustive()
+        f.debug_struct("Acker")
+            .field("site", &self.inner.site)
+            .finish_non_exhaustive()
     }
 }
 
 impl Acker {
     pub fn start(session: Session, site: &str, interval: Duration) -> Result<Self, BusError> {
         keys::validate_site(site)?;
-        let inner = Arc::new(AckerInner { session, site: site.to_owned(), highest: Mutex::new(HashMap::new()) });
+        let inner = Arc::new(AckerInner {
+            session,
+            site: site.to_owned(),
+            highest: Mutex::new(HashMap::new()),
+        });
         let i2 = inner.clone();
         let task = tokio::spawn(async move {
             let mut tick = tokio::time::interval(interval);
@@ -139,7 +158,12 @@ impl Acker {
     }
 
     pub fn highest(&self, node: &NodeId) -> Option<u64> {
-        self.inner.highest.lock().unwrap_or_else(|e| e.into_inner()).get(node).copied()
+        self.inner
+            .highest
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(node)
+            .copied()
     }
 
     /// Publish every node's ack now.
@@ -155,8 +179,13 @@ impl Drop for Acker {
 }
 
 async fn publish_all(inner: &AckerInner) -> Result<(), BusError> {
-    let snapshot: Vec<(NodeId, u64)> =
-        inner.highest.lock().unwrap_or_else(|e| e.into_inner()).iter().map(|(n, s)| (*n, *s)).collect();
+    let snapshot: Vec<(NodeId, u64)> = inner
+        .highest
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .map(|(n, s)| (*n, *s))
+        .collect();
     for (node, seq) in snapshot {
         inner
             .session
@@ -208,7 +237,10 @@ impl Ingest {
     /// Verify and replay-check. Records the ack for any signature-valid envelope.
     pub fn process(&mut self, r: &Received, acker: Option<&Acker>) -> Result<Event, IngestError> {
         let env = &r.envelope;
-        let key = self.keys.get(&env.node).ok_or(IngestError::UnknownNode(env.node))?;
+        let key = self
+            .keys
+            .get(&env.node)
+            .ok_or(IngestError::UnknownNode(env.node))?;
         let ev = rfn_envelope::verify(env, key)?;
         if let Some(a) = acker {
             a.record(env.node, env.seq);

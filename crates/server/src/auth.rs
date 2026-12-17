@@ -6,9 +6,9 @@ use axum::http::request::Parts;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use crate::AppState;
 use crate::config::TokenConfig;
 use crate::error::ApiError;
-use crate::AppState;
 
 /// Access roles. `viewer` sees a redacted live view, `operator` sees all non-personal
 /// data, `investigator` may also read personal info (audited), `admin` manages the
@@ -37,7 +37,11 @@ impl Principal {
         self.role == Role::Viewer
     }
     pub fn require_exact(&self, role: Role) -> Result<(), ApiError> {
-        if self.role == role { Ok(()) } else { Err(ApiError::forbidden()) }
+        if self.role == role {
+            Ok(())
+        } else {
+            Err(ApiError::forbidden())
+        }
     }
 }
 
@@ -59,7 +63,15 @@ impl Auth {
         Self {
             entries: tokens
                 .iter()
-                .map(|t| (digest(&t.token), Principal { name: t.name.clone(), role: t.role }))
+                .map(|t| {
+                    (
+                        digest(&t.token),
+                        Principal {
+                            name: t.name.clone(),
+                            role: t.role,
+                        },
+                    )
+                })
                 .collect(),
         }
     }
@@ -79,7 +91,9 @@ impl Auth {
     /// Principal from an `Authorization: Bearer <token>` header value.
     pub fn from_header(&self, value: Option<&str>) -> Option<Principal> {
         let v = value?;
-        let token = v.strip_prefix("Bearer ").or_else(|| v.strip_prefix("bearer "))?;
+        let token = v
+            .strip_prefix("Bearer ")
+            .or_else(|| v.strip_prefix("bearer "))?;
         self.authenticate(token.trim())
     }
 }
@@ -87,8 +101,14 @@ impl Auth {
 impl FromRequestParts<AppState> for Principal {
     type Rejection = ApiError;
 
-    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
-        let h = parts.headers.get(AUTHORIZATION).and_then(|v| v.to_str().ok());
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        let h = parts
+            .headers
+            .get(AUTHORIZATION)
+            .and_then(|v| v.to_str().ok());
         state.auth.from_header(h).ok_or_else(ApiError::unauthorized)
     }
 }
@@ -98,15 +118,29 @@ mod tests {
     use super::*;
 
     fn tok(name: &str, token: &str, role: Role) -> TokenConfig {
-        TokenConfig { name: name.into(), token: token.into(), role }
+        TokenConfig {
+            name: name.into(),
+            token: token.into(),
+            role,
+        }
     }
 
     #[test]
     fn authenticates_only_known_tokens() {
-        let a = Auth::new(&[tok("v", "viewer-token-123456", Role::Viewer), tok("x", "admin-token-1234567", Role::Admin)]);
-        assert_eq!(a.authenticate("admin-token-1234567").unwrap().role, Role::Admin);
+        let a = Auth::new(&[
+            tok("v", "viewer-token-123456", Role::Viewer),
+            tok("x", "admin-token-1234567", Role::Admin),
+        ]);
+        assert_eq!(
+            a.authenticate("admin-token-1234567").unwrap().role,
+            Role::Admin
+        );
         assert!(a.authenticate("admin-token-1234568").is_none());
-        assert!(a.from_header(Some("Bearer viewer-token-123456")).unwrap().is_redacted());
+        assert!(
+            a.from_header(Some("Bearer viewer-token-123456"))
+                .unwrap()
+                .is_redacted()
+        );
         assert!(a.from_header(Some("Basic viewer-token-123456")).is_none());
         assert!(a.from_header(None).is_none());
     }

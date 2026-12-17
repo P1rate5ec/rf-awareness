@@ -27,13 +27,22 @@ struct AuthMsg {
     token: String,
 }
 
-pub async fn handler(ws: WebSocketUpgrade, State(state): State<AppState>, headers: HeaderMap) -> Response {
-    let header_principal = state.auth.from_header(headers.get(AUTHORIZATION).and_then(|v| v.to_str().ok()));
+pub async fn handler(
+    ws: WebSocketUpgrade,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Response {
+    let header_principal = state
+        .auth
+        .from_header(headers.get(AUTHORIZATION).and_then(|v| v.to_str().ok()));
     ws.on_upgrade(move |socket| run(socket, state, header_principal))
 }
 
 async fn first_message_auth(socket: &mut WebSocket, state: &AppState) -> Option<Principal> {
-    let msg = tokio::time::timeout(AUTH_TIMEOUT, socket.recv()).await.ok()??.ok()?;
+    let msg = tokio::time::timeout(AUTH_TIMEOUT, socket.recv())
+        .await
+        .ok()??
+        .ok()?;
     let Message::Text(t) = msg else { return None };
     let a: AuthMsg = serde_json::from_str(t.as_str()).ok()?;
     state.auth.authenticate(&a.token)
@@ -45,13 +54,19 @@ async fn run(mut socket: WebSocket, state: AppState, header_principal: Option<Pr
         None => first_message_auth(&mut socket, &state).await,
     };
     let Some(principal) = principal else {
-        let _ = socket.send(Message::Text(r#"{"type":"error","error":"unauthorized"}"#.into())).await;
+        let _ = socket
+            .send(Message::Text(
+                r#"{"type":"error","error":"unauthorized"}"#.into(),
+            ))
+            .await;
         let _ = socket.close().await;
         return;
     };
     let mut rx = state.push.subscribe();
     let (mut tx, mut inbound) = socket.split();
-    let hello = serde_json::json!({ "type": "hello", "role": principal.role, "name": principal.name }).to_string();
+    let hello =
+        serde_json::json!({ "type": "hello", "role": principal.role, "name": principal.name })
+            .to_string();
     if tx.send(Message::Text(hello.into())).await.is_err() {
         return;
     }

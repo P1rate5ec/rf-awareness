@@ -47,16 +47,26 @@ pub fn static_routes(static_dir: Option<PathBuf>) -> Router<AppState> {
             let index = dir.join("index.html");
             Router::new().fallback_service(ServeDir::new(dir).fallback(ServeFile::new(index)))
         }
-        _ => Router::new().route("/", get(placeholder_index)).route("/app.js", get(placeholder_js)),
+        _ => Router::new()
+            .route("/", get(placeholder_index))
+            .route("/app.js", get(placeholder_js)),
     }
 }
 
 async fn placeholder_index() -> Response {
-    ([(header::CONTENT_TYPE, "text/html; charset=utf-8")], include_str!("../static/index.html")).into_response()
+    (
+        [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
+        include_str!("../static/index.html"),
+    )
+        .into_response()
 }
 
 async fn placeholder_js() -> Response {
-    ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../static/app.js")).into_response()
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        include_str!("../static/app.js"),
+    )
+        .into_response()
 }
 
 #[derive(Debug, Deserialize)]
@@ -68,7 +78,10 @@ pub struct SinceQuery {
 
 impl SinceQuery {
     fn bounds(&self) -> (i64, i64) {
-        (self.since.unwrap_or(0), self.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT))
+        (
+            self.since.unwrap_or(0),
+            self.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT),
+        )
     }
 }
 
@@ -76,11 +89,18 @@ async fn health() -> Json<serde_json::Value> {
     Json(serde_json::json!({ "status": "ok", "version": env!("CARGO_PKG_VERSION") }))
 }
 
-async fn nodes(_p: Principal, State(s): State<AppState>) -> Result<Json<Vec<NodeRecord>>, ApiError> {
+async fn nodes(
+    _p: Principal,
+    State(s): State<AppState>,
+) -> Result<Json<Vec<NodeRecord>>, ApiError> {
     Ok(Json(s.store.list_nodes().await?))
 }
 
-async fn events(p: Principal, State(s): State<AppState>, Query(q): Query<SinceQuery>) -> Result<Json<Vec<StoredEvent>>, ApiError> {
+async fn events(
+    p: Principal,
+    State(s): State<AppState>,
+    Query(q): Query<SinceQuery>,
+) -> Result<Json<Vec<StoredEvent>>, ApiError> {
     let (since, limit) = q.bounds();
     let mut evs = s.store.events_since(since, limit).await?;
     if p.is_redacted() {
@@ -89,12 +109,20 @@ async fn events(p: Principal, State(s): State<AppState>, Query(q): Query<SinceQu
     Ok(Json(evs))
 }
 
-async fn detections(_p: Principal, State(s): State<AppState>, Query(q): Query<SinceQuery>) -> Result<Json<Vec<DetectionRecord>>, ApiError> {
+async fn detections(
+    _p: Principal,
+    State(s): State<AppState>,
+    Query(q): Query<SinceQuery>,
+) -> Result<Json<Vec<DetectionRecord>>, ApiError> {
     let (since, limit) = q.bounds();
     Ok(Json(s.store.detections_since(since, limit).await?))
 }
 
-async fn alerts(p: Principal, State(s): State<AppState>, Query(q): Query<SinceQuery>) -> Result<Json<Vec<AlertRecord>>, ApiError> {
+async fn alerts(
+    p: Principal,
+    State(s): State<AppState>,
+    Query(q): Query<SinceQuery>,
+) -> Result<Json<Vec<AlertRecord>>, ApiError> {
     let (since, limit) = q.bounds();
     let mut a = s.store.alerts_since(since, limit).await?;
     if p.is_redacted() {
@@ -104,25 +132,46 @@ async fn alerts(p: Principal, State(s): State<AppState>, Query(q): Query<SinceQu
 }
 
 /// Investigator-only, audited read of one personal-info record (R5).
-async fn personal(p: Principal, State(s): State<AppState>, Path(id): Path<i64>, headers: HeaderMap) -> Result<Response, ApiError> {
+async fn personal(
+    p: Principal,
+    State(s): State<AppState>,
+    Path(id): Path<i64>,
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
     p.require_exact(Role::Investigator)?;
     let reason = headers
         .get(REASON_HEADER)
         .and_then(|v| v.to_str().ok())
         .map(str::trim)
         .filter(|r| !r.is_empty())
-        .ok_or_else(|| ApiError::new(StatusCode::BAD_REQUEST, format!("header {REASON_HEADER} is required")))?;
+        .ok_or_else(|| {
+            ApiError::new(
+                StatusCode::BAD_REQUEST,
+                format!("header {REASON_HEADER} is required"),
+            )
+        })?;
     // The audit row is written inside read(), before the data is fetched.
-    let rec = s.store.personal_info_reader().read(&p.name, reason, id).await?;
+    let rec = s
+        .store
+        .personal_info_reader()
+        .read(&p.name, reason, id)
+        .await?;
     let Some(rec) = rec else {
-        return Err(ApiError::new(StatusCode::NOT_FOUND, "no such record (expired or never existed)"));
+        return Err(ApiError::new(
+            StatusCode::NOT_FOUND,
+            "no such record (expired or never existed)",
+        ));
     };
     let mut resp = Json(rec).into_response();
-    resp.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    resp.headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     Ok(resp)
 }
 
-async fn audit_verify(p: Principal, State(s): State<AppState>) -> Result<Json<ChainReport>, ApiError> {
+async fn audit_verify(
+    p: Principal,
+    State(s): State<AppState>,
+) -> Result<Json<ChainReport>, ApiError> {
     p.require_exact(Role::Admin)?;
     Ok(Json(s.store.verify_chain().await?))
 }

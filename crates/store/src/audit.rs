@@ -56,7 +56,14 @@ pub struct BrokenLink {
 
 /// Canonical byte encoding of a row's content (everything except the hashes).
 /// Length-prefixed, so field boundaries cannot be shifted.
-fn canonical(id: i64, ts_ns: i64, actor: &str, action: &str, target: &str, reason: &str) -> Vec<u8> {
+fn canonical(
+    id: i64,
+    ts_ns: i64,
+    actor: &str,
+    action: &str,
+    target: &str,
+    reason: &str,
+) -> Vec<u8> {
     let mut out = Vec::with_capacity(64 + actor.len() + action.len() + target.len() + reason.len());
     out.extend_from_slice(&id.to_be_bytes());
     out.extend_from_slice(&ts_ns.to_be_bytes());
@@ -69,7 +76,15 @@ fn canonical(id: i64, ts_ns: i64, actor: &str, action: &str, target: &str, reaso
 }
 
 /// `sha256(prev_hash || canonical(row))`.
-pub(crate) fn chain_hash(prev: &[u8; 32], id: i64, ts_ns: i64, actor: &str, action: &str, target: &str, reason: &str) -> [u8; 32] {
+pub(crate) fn chain_hash(
+    prev: &[u8; 32],
+    id: i64,
+    ts_ns: i64,
+    actor: &str,
+    action: &str,
+    target: &str,
+    reason: &str,
+) -> [u8; 32] {
     let mut h = Sha256::new();
     h.update(prev);
     h.update(canonical(id, ts_ns, actor, action, target, reason));
@@ -88,9 +103,18 @@ fn blob32(v: Vec<u8>) -> [u8; 32] {
 impl Store {
     /// Append a row to the audit log. Never pass personal info in any field (R5):
     /// refer to it by id (e.g. `target = "personal_info:42"`).
-    pub async fn append_audit(&self, ts_ns: i64, actor: &str, action: &str, target: &str, reason: &str) -> Result<AuditEntry> {
+    pub async fn append_audit(
+        &self,
+        ts_ns: i64,
+        actor: &str,
+        action: &str,
+        target: &str,
+        reason: &str,
+    ) -> Result<AuditEntry> {
         if actor.is_empty() || action.is_empty() {
-            return Err(StoreError::Invalid("audit actor and action must be non-empty"));
+            return Err(StoreError::Invalid(
+                "audit actor and action must be non-empty",
+            ));
         }
         let _g = self.audit_lock.lock().await;
         let mut tx = self.pool.begin().await?;
@@ -172,18 +196,44 @@ impl Store {
             }
             for e in &page {
                 if e.prev_hash != prev {
-                    return Ok(ChainReport { rows, head: hex::encode(prev), broken: Some(BrokenLink { row_id: e.id, kind: "prev_hash" }) });
+                    return Ok(ChainReport {
+                        rows,
+                        head: hex::encode(prev),
+                        broken: Some(BrokenLink {
+                            row_id: e.id,
+                            kind: "prev_hash",
+                        }),
+                    });
                 }
-                let h = chain_hash(&e.prev_hash, e.id, e.ts_ns, &e.actor, &e.action, &e.target, &e.reason);
+                let h = chain_hash(
+                    &e.prev_hash,
+                    e.id,
+                    e.ts_ns,
+                    &e.actor,
+                    &e.action,
+                    &e.target,
+                    &e.reason,
+                );
                 if h != e.hash {
-                    return Ok(ChainReport { rows, head: hex::encode(prev), broken: Some(BrokenLink { row_id: e.id, kind: "hash" }) });
+                    return Ok(ChainReport {
+                        rows,
+                        head: hex::encode(prev),
+                        broken: Some(BrokenLink {
+                            row_id: e.id,
+                            kind: "hash",
+                        }),
+                    });
                 }
                 prev = e.hash;
                 rows += 1;
                 after = e.id;
             }
         }
-        Ok(ChainReport { rows, head: hex::encode(prev), broken: None })
+        Ok(ChainReport {
+            rows,
+            head: hex::encode(prev),
+            broken: None,
+        })
     }
 }
 

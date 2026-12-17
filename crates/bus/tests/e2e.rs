@@ -8,11 +8,13 @@
 
 use bus::pki::{CA_VALIDITY, Ca, LEAF_VALIDITY};
 use bus::{
-    Acker, AclConfig, BusConfig, EnvelopeSubscriber, HubAcl, Ingest, Publisher, PublisherConfig, Received, Stream,
-    TlsConfig,
+    Acker, AclConfig, BusConfig, EnvelopeSubscriber, HubAcl, Ingest, Publisher, PublisherConfig,
+    Received, Stream, TlsConfig,
 };
 use rfn_envelope::Signer;
-use rfn_types::{Band, ChannelStats, Detection, EmitterClass, Event, Health, NodeId, TimeQuality, Timestamp};
+use rfn_types::{
+    Band, ChannelStats, Detection, EmitterClass, Event, Health, NodeId, TimeQuality, Timestamp,
+};
 use std::collections::BTreeSet;
 use std::time::Duration;
 use tokio::sync::mpsc;
@@ -21,7 +23,11 @@ use tokio::time::{Instant, sleep, timeout};
 const SITE: &str = "test-site";
 
 fn free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
+    std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
 }
 
 fn event(i: u64) -> Event {
@@ -57,7 +63,10 @@ fn event(i: u64) -> Event {
 }
 
 fn ts(i: u64) -> Timestamp {
-    Timestamp { unix_ns: 1_766_000_000_000_000_000 + i, quality: TimeQuality::Ntp }
+    Timestamp {
+        unix_ns: 1_766_000_000_000_000_000 + i,
+        quality: TimeQuality::Ntp,
+    }
 }
 
 fn fast_pub_cfg(queue: std::path::PathBuf) -> PublisherConfig {
@@ -78,13 +87,21 @@ struct Receiver {
 
 impl Receiver {
     async fn start(session: zenoh::Session, keys: &[(NodeId, &Signer)]) -> Self {
-        let (sub, rx) = EnvelopeSubscriber::declare(&session, SITE, 64).await.unwrap();
+        let (sub, rx) = EnvelopeSubscriber::declare(&session, SITE, 64)
+            .await
+            .unwrap();
         let acker = Acker::start(session.clone(), SITE, Duration::from_millis(100)).unwrap();
         let mut ingest = Ingest::new();
         for (n, s) in keys {
             ingest.register(*n, s.verifying_key());
         }
-        Self { _sub: sub, acker, rx, ingest, session }
+        Self {
+            _sub: sub,
+            acker,
+            rx,
+            ingest,
+            session,
+        }
     }
 
     /// Receive until every (node, seq) in `want` has been accepted.
@@ -93,7 +110,12 @@ impl Receiver {
         while !want.is_subset(got) {
             let r = timeout(deadline - Instant::now(), self.rx.recv())
                 .await
-                .unwrap_or_else(|_| panic!("timed out; missing {:?}", want.difference(got).collect::<Vec<_>>()))
+                .unwrap_or_else(|_| {
+                    panic!(
+                        "timed out; missing {:?}",
+                        want.difference(got).collect::<Vec<_>>()
+                    )
+                })
                 .expect("subscriber closed");
             assert_eq!(r.stream, Stream::for_event(&r.envelope.event().unwrap()));
             match self.ingest.process(&r, Some(&self.acker)) {
@@ -117,7 +139,11 @@ impl Receiver {
 async fn wait_drained(p: &Publisher) {
     let deadline = Instant::now() + Duration::from_secs(20);
     while p.pending().unwrap() > 0 {
-        assert!(Instant::now() < deadline, "offline queue not drained: {} left", p.pending().unwrap());
+        assert!(
+            Instant::now() < deadline,
+            "offline queue not drained: {} left",
+            p.pending().unwrap()
+        );
         sleep(Duration::from_millis(20)).await;
     }
 }
@@ -138,11 +164,19 @@ async fn peer_publish_ack_and_no_loss_across_receiver_restart() {
 
     let mut recv = Receiver::start(bus::open(&recv_cfg()).await.unwrap(), &[(node, &signer)]).await;
     let pub_session = bus::open(&pub_cfg).await.unwrap();
-    let publisher = Publisher::new(pub_session.clone(), fast_pub_cfg(dir.path().join("q.sqlite"))).await.unwrap();
+    let publisher = Publisher::new(
+        pub_session.clone(),
+        fast_pub_cfg(dir.path().join("q.sqlite")),
+    )
+    .await
+    .unwrap();
 
     // Phase 1: online.
     for seq in 1..=N {
-        publisher.publish(&signer.seal(node, seq, ts(seq), &event(seq)).unwrap()).await.unwrap();
+        publisher
+            .publish(&signer.seal(node, seq, ts(seq), &event(seq)).unwrap())
+            .await
+            .unwrap();
     }
     let want: BTreeSet<_> = (1..=N).map(|s| (node, s)).collect();
     let mut got = BTreeSet::new();
@@ -153,10 +187,17 @@ async fn peer_publish_ack_and_no_loss_across_receiver_restart() {
     // Phase 2: receiver down; everything is held in the queue.
     recv.stop().await;
     for seq in N + 1..=2 * N {
-        publisher.publish(&signer.seal(node, seq, ts(seq), &event(seq)).unwrap()).await.unwrap();
+        publisher
+            .publish(&signer.seal(node, seq, ts(seq), &event(seq)).unwrap())
+            .await
+            .unwrap();
     }
     sleep(Duration::from_millis(300)).await;
-    assert_eq!(publisher.pending().unwrap(), N, "nothing may be acked while the receiver is down");
+    assert_eq!(
+        publisher.pending().unwrap(),
+        N,
+        "nothing may be acked while the receiver is down"
+    );
 
     // Phase 3: receiver restarts (fresh process state); queued envelopes are re-sent.
     let mut recv = Receiver::start(bus::open(&recv_cfg()).await.unwrap(), &[(node, &signer)]).await;
@@ -166,7 +207,10 @@ async fn peer_publish_ack_and_no_loss_across_receiver_restart() {
     wait_drained(&publisher).await;
     assert_eq!(got.len() + got2.len(), 2 * N as usize, "no loss");
     let stats = publisher.stats();
-    assert!(stats.rewinds >= 1, "reconnect must trigger a re-send: {stats:?}");
+    assert!(
+        stats.rewinds >= 1,
+        "reconnect must trigger a re-send: {stats:?}"
+    );
     assert_eq!(stats.acked_rows, 2 * N);
 
     publisher.close().await;
@@ -185,24 +229,34 @@ async fn queue_survives_publisher_restart() {
     let signer = Signer::from_seed([4; 32]);
     {
         // No receiver anywhere: rows stay queued.
-        let s = bus::open(&BusConfig::peer(vec![], vec![], None)).await.unwrap();
-        let p = Publisher::new(s.clone(), fast_pub_cfg(qpath.clone())).await.unwrap();
+        let s = bus::open(&BusConfig::peer(vec![], vec![], None))
+            .await
+            .unwrap();
+        let p = Publisher::new(s.clone(), fast_pub_cfg(qpath.clone()))
+            .await
+            .unwrap();
         for seq in 1..=10 {
-            p.publish(&signer.seal(node, seq, ts(seq), &event(seq)).unwrap()).await.unwrap();
+            p.publish(&signer.seal(node, seq, ts(seq), &event(seq)).unwrap())
+                .await
+                .unwrap();
         }
         assert_eq!(p.pending().unwrap(), 10);
         p.close().await;
         s.close().await.unwrap();
     }
     let mut recv = Receiver::start(
-        bus::open(&BusConfig::peer(vec![ep.clone()], vec![], None)).await.unwrap(),
+        bus::open(&BusConfig::peer(vec![ep.clone()], vec![], None))
+            .await
+            .unwrap(),
         &[(node, &signer)],
     )
     .await;
     let mut cfg = BusConfig::peer(vec![], vec![ep], None);
     cfg.retry_init_ms = 50;
     let s = bus::open(&cfg).await.unwrap();
-    let p = Publisher::new(s.clone(), fast_pub_cfg(qpath)).await.unwrap();
+    let p = Publisher::new(s.clone(), fast_pub_cfg(qpath))
+        .await
+        .unwrap();
     let want: BTreeSet<_> = (1..=10).map(|s| (node, s)).collect();
     recv.collect(&want, &mut BTreeSet::new()).await;
     wait_drained(&p).await;
@@ -222,18 +276,33 @@ async fn mtls_router_client_with_acl() {
 
     let ca = Ca::generate("rfn test CA", CA_VALIDITY).unwrap();
     let ca_path = ca.write(&pki, false).unwrap();
-    let srv = ca.issue_server(&server_id, &["localhost", "127.0.0.1"], LEAF_VALIDITY).unwrap().write(&pki, "server").unwrap();
-    let hubc = ca.issue_node(&hub, LEAF_VALIDITY).unwrap().write(&pki, "hub").unwrap();
+    let srv = ca
+        .issue_server(&server_id, &["localhost", "127.0.0.1"], LEAF_VALIDITY)
+        .unwrap()
+        .write(&pki, "server")
+        .unwrap();
+    let hubc = ca
+        .issue_node(&hub, LEAF_VALIDITY)
+        .unwrap()
+        .write(&pki, "hub")
+        .unwrap();
 
     let port = free_port();
-    let acl = AclConfig { site: SITE.into(), hubs: vec![HubAcl::for_node(hub, &[esp])], readers: vec![], servers: vec![] };
+    let acl = AclConfig {
+        site: SITE.into(),
+        hubs: vec![HubAcl::for_node(hub, &[esp])],
+        readers: vec![],
+        servers: vec![],
+    };
     let server_cfg = BusConfig::server(
         format!("tls/127.0.0.1:{port}"),
         Some(TlsConfig::mtls(&ca_path).with_listen(&srv.cert, &srv.key)),
         Some(acl),
     );
-    let mut hub_cfg =
-        BusConfig::hub(format!("tls/localhost:{port}"), Some(TlsConfig::mtls(&ca_path).with_connect(&hubc.cert, &hubc.key)));
+    let mut hub_cfg = BusConfig::hub(
+        format!("tls/localhost:{port}"),
+        Some(TlsConfig::mtls(&ca_path).with_connect(&hubc.cert, &hubc.key)),
+    );
     hub_cfg.retry_init_ms = 50;
     hub_cfg.retry_max_ms = 200;
 
@@ -241,7 +310,11 @@ async fn mtls_router_client_with_acl() {
     let s_esp = Signer::from_seed([2; 32]);
     let s_other = Signer::from_seed([3; 32]);
     let server = bus::open(&server_cfg).await.unwrap();
-    let mut recv = Receiver::start(server.clone(), &[(hub, &s_hub), (esp, &s_esp), (other, &s_other)]).await;
+    let mut recv = Receiver::start(
+        server.clone(),
+        &[(hub, &s_hub), (esp, &s_esp), (other, &s_other)],
+    )
+    .await;
 
     let hub_session = bus::open(&hub_cfg).await.unwrap();
     // The hub is connected to the router over mTLS.
@@ -250,10 +323,19 @@ async fn mtls_router_client_with_acl() {
         assert!(Instant::now() < deadline, "hub never connected over mTLS");
         sleep(Duration::from_millis(20)).await;
     }
-    let p = Publisher::new(hub_session.clone(), fast_pub_cfg(dir.path().join("hub.sqlite"))).await.unwrap();
+    let p = Publisher::new(
+        hub_session.clone(),
+        fast_pub_cfg(dir.path().join("hub.sqlite")),
+    )
+    .await
+    .unwrap();
     for seq in 1..=10 {
-        p.publish(&s_hub.seal(hub, seq, ts(seq), &event(seq)).unwrap()).await.unwrap();
-        p.publish(&s_esp.seal(esp, seq, ts(seq), &event(seq)).unwrap()).await.unwrap();
+        p.publish(&s_hub.seal(hub, seq, ts(seq), &event(seq)).unwrap())
+            .await
+            .unwrap();
+        p.publish(&s_esp.seal(esp, seq, ts(seq), &event(seq)).unwrap())
+            .await
+            .unwrap();
     }
     let want: BTreeSet<_> = (1..=10).flat_map(|s| [(hub, s), (esp, s)]).collect();
     let mut got = BTreeSet::new();
@@ -264,13 +346,25 @@ async fn mtls_router_client_with_acl() {
     // A put on a node the hub does not own is denied by the router ACL.
     let forged = s_other.seal(other, 1, ts(1), &event(1)).unwrap();
     hub_session
-        .put(bus::keys::key(SITE, &other, Stream::Det), rfn_envelope::encode(&forged).unwrap().to_vec())
+        .put(
+            bus::keys::key(SITE, &other, Stream::Det),
+            rfn_envelope::encode(&forged).unwrap().to_vec(),
+        )
         .await
         .unwrap();
     // A later allowed put proves the link still works and orders after the denied ones.
-    p.publish(&s_hub.seal(hub, 11, ts(11), &event(11)).unwrap()).await.unwrap();
-    let r = timeout(Duration::from_secs(10), recv.rx.recv()).await.unwrap().unwrap();
-    assert_eq!((r.node, r.envelope.seq), (hub, 11), "denied put leaked through the ACL");
+    p.publish(&s_hub.seal(hub, 11, ts(11), &event(11)).unwrap())
+        .await
+        .unwrap();
+    let r = timeout(Duration::from_secs(10), recv.rx.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (r.node, r.envelope.seq),
+        (hub, 11),
+        "denied put leaked through the ACL"
+    );
     assert_eq!(recv.acker.highest(&other), None);
     sleep(Duration::from_millis(200)).await;
     assert!(recv.rx.try_recv().is_err());
@@ -288,8 +382,16 @@ async fn mtls_rejects_cert_from_unknown_ca() {
     let ca = Ca::generate("rfn test CA", CA_VALIDITY).unwrap();
     let rogue = Ca::generate("rogue CA", CA_VALIDITY).unwrap();
     let ca_path = ca.write(&pki, false).unwrap();
-    let srv = ca.issue_server(&NodeId([9; 16]), &["localhost"], LEAF_VALIDITY).unwrap().write(&pki, "server").unwrap();
-    let bad = rogue.issue_node(&NodeId([0x11; 16]), LEAF_VALIDITY).unwrap().write(&rogue_dir, "hub").unwrap();
+    let srv = ca
+        .issue_server(&NodeId([9; 16]), &["localhost"], LEAF_VALIDITY)
+        .unwrap()
+        .write(&pki, "server")
+        .unwrap();
+    let bad = rogue
+        .issue_node(&NodeId([0x11; 16]), LEAF_VALIDITY)
+        .unwrap()
+        .write(&rogue_dir, "hub")
+        .unwrap();
     let port = free_port();
     let server = bus::open(&BusConfig::server(
         format!("tls/127.0.0.1:{port}"),
@@ -298,13 +400,18 @@ async fn mtls_rejects_cert_from_unknown_ca() {
     ))
     .await
     .unwrap();
-    let mut cfg =
-        BusConfig::hub(format!("tls/localhost:{port}"), Some(TlsConfig::mtls(&ca_path).with_connect(&bad.cert, &bad.key)));
+    let mut cfg = BusConfig::hub(
+        format!("tls/localhost:{port}"),
+        Some(TlsConfig::mtls(&ca_path).with_connect(&bad.cert, &bad.key)),
+    );
     cfg.retry_init_ms = 50;
     // Either open fails or the session never gets a router.
     if let Ok(s) = bus::open(&cfg).await {
         sleep(Duration::from_millis(500)).await;
-        assert!(s.info().routers_zid().await.next().is_none(), "client with a rogue cert connected");
+        assert!(
+            s.info().routers_zid().await.next().is_none(),
+            "client with a rogue cert connected"
+        );
         s.close().await.unwrap();
     }
     server.close().await.unwrap();
@@ -327,12 +434,20 @@ async fn hub_client_starts_offline_then_router_appears() {
     let p = Publisher::connect(hub_cfg, fast_pub_cfg(dir.path().join("q.sqlite"))).unwrap();
     assert!(p.session().is_none());
     for seq in 1..=20 {
-        p.publish(&signer.seal(node, seq, ts(seq), &event(seq)).unwrap()).await.unwrap();
+        p.publish(&signer.seal(node, seq, ts(seq), &event(seq)).unwrap())
+            .await
+            .unwrap();
     }
     sleep(Duration::from_millis(200)).await;
     assert_eq!(p.pending().unwrap(), 20);
 
-    let server = bus::open(&BusConfig::server(format!("tcp/127.0.0.1:{port}"), None, None)).await.unwrap();
+    let server = bus::open(&BusConfig::server(
+        format!("tcp/127.0.0.1:{port}"),
+        None,
+        None,
+    ))
+    .await
+    .unwrap();
     let mut recv = Receiver::start(server, &[(node, &signer)]).await;
     let want: BTreeSet<_> = (1..=20).map(|s| (node, s)).collect();
     recv.collect(&want, &mut BTreeSet::new()).await;

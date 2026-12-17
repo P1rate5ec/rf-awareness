@@ -39,7 +39,10 @@ pub fn event_for_viewer(ev: &StoredEvent) -> StoredEvent {
 
 /// Redacted copy of an alert for the viewer role (drops the track reference).
 pub fn alert_for_viewer(a: &AlertRecord) -> AlertRecord {
-    AlertRecord { track_ref: None, ..a.clone() }
+    AlertRecord {
+        track_ref: None,
+        ..a.clone()
+    }
 }
 
 #[cfg(test)]
@@ -64,7 +67,10 @@ mod tests {
         assert_eq!(r.body["ua_position"]["lat_e7"], 438_500_000);
         assert_eq!(r.body["ua_position"]["lon_e7"], -790_200_000);
         assert!(r.body.get("personal_info_id").is_none());
-        let det = StoredEvent { kind: "detection".into(), ..ev.clone() };
+        let det = StoredEvent {
+            kind: "detection".into(),
+            ..ev.clone()
+        };
         assert_eq!(event_for_viewer(&det), det);
     }
 }

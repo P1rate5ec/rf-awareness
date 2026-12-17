@@ -289,14 +289,23 @@ mod tests {
 
     #[test]
     fn personal_info_is_redacted() {
-        let p = PersonalInfo::new(GeoPoint { lat_e7: 438_500_000, lon_e7: -790_200_000, alt_dm: None });
+        let p = PersonalInfo::new(GeoPoint {
+            lat_e7: 438_500_000,
+            lon_e7: -790_200_000,
+            alt_dm: None,
+        });
         let s = format!("{p:?}");
         assert!(!s.contains("438"));
     }
 
     #[test]
     fn event_roundtrip() {
-        let ev = Event::FloorRise(FloorRise { band: Band::GnssL1, baseline_cdb: -900, current_cdb: -600, duration_ms: 1200 });
+        let ev = Event::FloorRise(FloorRise {
+            band: Band::GnssL1,
+            baseline_cdb: -900,
+            current_cdb: -600,
+            duration_ms: 1200,
+        });
         let mut buf = [0u8; 64];
         let b = postcard::to_slice(&ev, &mut buf).unwrap();
         let back: Event = postcard::from_bytes(b).unwrap();

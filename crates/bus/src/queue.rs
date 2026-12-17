@@ -24,7 +24,11 @@ pub struct QueueLimits {
 impl Default for QueueLimits {
     fn default() -> Self {
         // ~1 envelope/s/stream for a few nodes over several days; 256 MiB.
-        Self { max_entries: 1_000_000, max_bytes: 256 * 1024 * 1024, max_age: Some(Duration::from_secs(7 * 86_400)) }
+        Self {
+            max_entries: 1_000_000,
+            max_bytes: 256 * 1024 * 1024,
+            max_age: Some(Duration::from_secs(7 * 86_400)),
+        }
     }
 }
 
@@ -55,12 +59,16 @@ pub struct OfflineQueue {
 
 impl std::fmt::Debug for OfflineQueue {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("OfflineQueue").field("limits", &self.limits).finish_non_exhaustive()
+        f.debug_struct("OfflineQueue")
+            .field("limits", &self.limits)
+            .finish_non_exhaustive()
     }
 }
 
 fn now_ns() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos() as i64)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos() as i64)
 }
 
 // SQLite integers are i64; store seq as its bit pattern so u64::MAX round-trips, and compare
@@ -105,7 +113,13 @@ impl OfflineQueue {
     }
 
     /// Append an envelope. A duplicate `(node, seq)` is ignored (idempotent re-queue).
-    pub fn push(&mut self, node: &NodeId, seq: u64, stream: Stream, bytes: &[u8]) -> Result<Dropped, BusError> {
+    pub fn push(
+        &mut self,
+        node: &NodeId,
+        seq: u64,
+        stream: Stream,
+        bytes: &[u8],
+    ) -> Result<Dropped, BusError> {
         let tx = self.conn.transaction()?;
         tx.execute(
             "INSERT OR IGNORE INTO outbox (node, seq, stream, best_effort, bytes, created_ns) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
@@ -115,15 +129,18 @@ impl OfflineQueue {
         if let Some(age) = self.limits.max_age {
             let cutoff = now_ns().saturating_sub(age.as_nanos() as i64);
             // Never expire the row just written.
-            dropped.expired =
-                tx.execute("DELETE FROM outbox WHERE created_ns < ?1 AND id != last_insert_rowid()", [cutoff])? as u64;
+            dropped.expired = tx.execute(
+                "DELETE FROM outbox WHERE created_ns < ?1 AND id != last_insert_rowid()",
+                [cutoff],
+            )? as u64;
         }
         for best_effort in [true, false] {
             loop {
-                let (n, b): (i64, i64) =
-                    tx.query_row("SELECT COUNT(*), COALESCE(SUM(LENGTH(bytes)), 0) FROM outbox", [], |r| {
-                        Ok((r.get(0)?, r.get(1)?))
-                    })?;
+                let (n, b): (i64, i64) = tx.query_row(
+                    "SELECT COUNT(*), COALESCE(SUM(LENGTH(bytes)), 0) FROM outbox",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )?;
                 let (n, b) = (n as u64, b as u64);
                 if n <= self.limits.max_entries && b <= self.limits.max_bytes {
                     break;
@@ -154,7 +171,10 @@ impl OfflineQueue {
 
     /// Delete every row of `node` with `seq <= acked`. Returns the number removed.
     pub fn ack(&mut self, node: &NodeId, acked: u64) -> Result<usize, BusError> {
-        Ok(self.conn.execute("DELETE FROM outbox WHERE node = ?1 AND seq <= ?2", params![&node.0[..], seq_to_sql(acked)])?)
+        Ok(self.conn.execute(
+            "DELETE FROM outbox WHERE node = ?1 AND seq <= ?2",
+            params![&node.0[..], seq_to_sql(acked)],
+        )?)
     }
 
     /// Up to `limit` rows with `id > after`, in insertion order.
@@ -165,21 +185,38 @@ impl OfflineQueue {
         let rows = st.query_map(params![after, limit as i64], |r| {
             let node: Vec<u8> = r.get(1)?;
             let stream: String = r.get(3)?;
-            Ok((r.get::<_, i64>(0)?, node, r.get::<_, i64>(2)?, stream, r.get::<_, Vec<u8>>(4)?))
+            Ok((
+                r.get::<_, i64>(0)?,
+                node,
+                r.get::<_, i64>(2)?,
+                stream,
+                r.get::<_, Vec<u8>>(4)?,
+            ))
         })?;
         let mut out = Vec::new();
         for row in rows {
             let (id, node, seq, stream, bytes) = row?;
-            let node: [u8; 16] = node.try_into().map_err(|_| BusError::Corrupt("node id length"))?;
+            let node: [u8; 16] = node
+                .try_into()
+                .map_err(|_| BusError::Corrupt("node id length"))?;
             let stream = Stream::parse(&stream).ok_or(BusError::Corrupt("stream name"))?;
-            out.push(Entry { id, node: NodeId(node), seq: seq_from_sql(seq), stream, bytes });
+            out.push(Entry {
+                id,
+                node: NodeId(node),
+                seq: seq_from_sql(seq),
+                stream,
+                bytes,
+            });
         }
         Ok(out)
     }
 
     /// Number of queued rows.
     pub fn len(&self) -> Result<u64, BusError> {
-        Ok(self.conn.query_row("SELECT COUNT(*) FROM outbox", [], |r| r.get::<_, i64>(0))? as u64)
+        Ok(self
+            .conn
+            .query_row("SELECT COUNT(*) FROM outbox", [], |r| r.get::<_, i64>(0))?
+            as u64)
     }
 
     pub fn is_empty(&self) -> Result<bool, BusError> {
@@ -188,7 +225,11 @@ impl OfflineQueue {
 
     /// Largest row id currently queued.
     pub fn max_id(&self) -> Result<Option<i64>, BusError> {
-        Ok(self.conn.query_row("SELECT MAX(id) FROM outbox", [], |r| r.get(0)).optional()?.flatten())
+        Ok(self
+            .conn
+            .query_row("SELECT MAX(id) FROM outbox", [], |r| r.get(0))
+            .optional()?
+            .flatten())
     }
 
     /// Distinct nodes with queued rows (to re-subscribe to their acks after a restart).
@@ -197,7 +238,10 @@ impl OfflineQueue {
         let rows = st.query_map([], |r| r.get::<_, Vec<u8>>(0))?;
         rows.map(|r| {
             let v = r?;
-            Ok(NodeId(v.try_into().map_err(|_| BusError::Corrupt("node id length"))?))
+            Ok(NodeId(
+                v.try_into()
+                    .map_err(|_| BusError::Corrupt("node id length"))?,
+            ))
         })
         .collect()
     }
@@ -211,7 +255,12 @@ mod tests {
     const B: NodeId = NodeId([2; 16]);
 
     fn q(max_entries: u64) -> OfflineQueue {
-        OfflineQueue::in_memory(QueueLimits { max_entries, max_bytes: u64::MAX, max_age: None }).unwrap()
+        OfflineQueue::in_memory(QueueLimits {
+            max_entries,
+            max_bytes: u64::MAX,
+            max_age: None,
+        })
+        .unwrap()
     }
 
     #[test]
@@ -226,7 +275,16 @@ mod tests {
         let all = q.fetch_after(0, 100).unwrap();
         assert_eq!(all.len(), 10);
         assert!(all.windows(2).all(|w| w[0].id < w[1].id));
-        assert_eq!(all[0], Entry { id: all[0].id, node: A, seq: 1, stream: Stream::Det, bytes: vec![1] });
+        assert_eq!(
+            all[0],
+            Entry {
+                id: all[0].id,
+                node: A,
+                seq: 1,
+                stream: Stream::Det,
+                bytes: vec![1]
+            }
+        );
         assert_eq!(q.ack(&A, 3).unwrap(), 3);
         assert_eq!(q.len().unwrap(), 7);
         let rest = q.fetch_after(0, 100).unwrap();
@@ -243,11 +301,23 @@ mod tests {
     #[test]
     fn seq_ordering_full_range() {
         let mut q = q(100);
-        for s in [0u64, 1, i64::MAX as u64, i64::MAX as u64 + 1, u64::MAX - 1, u64::MAX] {
+        for s in [
+            0u64,
+            1,
+            i64::MAX as u64,
+            i64::MAX as u64 + 1,
+            u64::MAX - 1,
+            u64::MAX,
+        ] {
             q.push(&A, s, Stream::Det, &[]).unwrap();
         }
         assert_eq!(q.ack(&A, i64::MAX as u64).unwrap(), 3);
-        let left: Vec<u64> = q.fetch_after(0, 10).unwrap().iter().map(|e| e.seq).collect();
+        let left: Vec<u64> = q
+            .fetch_after(0, 10)
+            .unwrap()
+            .iter()
+            .map(|e| e.seq)
+            .collect();
         assert_eq!(left, vec![i64::MAX as u64 + 1, u64::MAX - 1, u64::MAX]);
     }
 
@@ -259,25 +329,54 @@ mod tests {
         q.push(&A, 3, Stream::Det, &[3]).unwrap();
         q.push(&A, 4, Stream::Psd, &[4]).unwrap();
         let d = q.push(&A, 5, Stream::Det, &[5]).unwrap();
-        assert_eq!(d, Dropped { best_effort: 1, events: 0, expired: 0 });
+        assert_eq!(
+            d,
+            Dropped {
+                best_effort: 1,
+                events: 0,
+                expired: 0
+            }
+        );
         let d = q.push(&A, 6, Stream::Det, &[6]).unwrap();
         assert_eq!(d.best_effort, 1);
         // No PSD left: the oldest event goes.
         let d = q.push(&A, 7, Stream::Det, &[7]).unwrap();
-        assert_eq!(d, Dropped { best_effort: 0, events: 1, expired: 0 });
-        let seqs: Vec<u64> = q.fetch_after(0, 10).unwrap().iter().map(|e| e.seq).collect();
+        assert_eq!(
+            d,
+            Dropped {
+                best_effort: 0,
+                events: 1,
+                expired: 0
+            }
+        );
+        let seqs: Vec<u64> = q
+            .fetch_after(0, 10)
+            .unwrap()
+            .iter()
+            .map(|e| e.seq)
+            .collect();
         assert_eq!(seqs, vec![3, 5, 6, 7]);
     }
 
     #[test]
     fn byte_cap_and_age() {
-        let mut q = OfflineQueue::in_memory(QueueLimits { max_entries: 100, max_bytes: 10, max_age: None }).unwrap();
+        let mut q = OfflineQueue::in_memory(QueueLimits {
+            max_entries: 100,
+            max_bytes: 10,
+            max_age: None,
+        })
+        .unwrap();
         q.push(&A, 1, Stream::Det, &[0; 6]).unwrap();
         let d = q.push(&A, 2, Stream::Det, &[0; 6]).unwrap();
         assert_eq!(d.events, 1);
         assert_eq!(q.len().unwrap(), 1);
 
-        let mut q = OfflineQueue::in_memory(QueueLimits { max_entries: 100, max_bytes: 1000, max_age: Some(Duration::ZERO) }).unwrap();
+        let mut q = OfflineQueue::in_memory(QueueLimits {
+            max_entries: 100,
+            max_bytes: 1000,
+            max_age: Some(Duration::ZERO),
+        })
+        .unwrap();
         q.push(&A, 1, Stream::Det, &[1]).unwrap();
         std::thread::sleep(Duration::from_millis(2));
         let d = q.push(&A, 2, Stream::Det, &[2]).unwrap();
@@ -294,8 +393,14 @@ mod tests {
         }
         let q = OfflineQueue::open(&p, QueueLimits::default()).unwrap();
         let e = q.fetch_after(0, 10).unwrap();
-        assert_eq!((e[0].seq, e[0].stream, e[0].bytes.as_slice()), (7, Stream::Health, &b"x"[..]));
-        let mode: String = q.conn.query_row("PRAGMA journal_mode", [], |r| r.get(0)).unwrap();
+        assert_eq!(
+            (e[0].seq, e[0].stream, e[0].bytes.as_slice()),
+            (7, Stream::Health, &b"x"[..])
+        );
+        let mode: String = q
+            .conn
+            .query_row("PRAGMA journal_mode", [], |r| r.get(0))
+            .unwrap();
         assert_eq!(mode, "wal");
     }
 }

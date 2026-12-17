@@ -60,11 +60,16 @@ pub struct AppState {
 impl AppState {
     pub fn new(store: Store, auth: Auth) -> Self {
         let (push, _) = broadcast::channel(PUSH_CAPACITY);
-        Self { store, auth: Arc::new(auth), push }
+        Self {
+            store,
+            auth: Arc::new(auth),
+            push,
+        }
     }
 
     fn broadcast(&self, full: &WsMessage<'_>, viewer: &WsMessage<'_>) {
-        let (Ok(full), Ok(viewer)) = (serde_json::to_string(full), serde_json::to_string(viewer)) else {
+        let (Ok(full), Ok(viewer)) = (serde_json::to_string(full), serde_json::to_string(viewer))
+        else {
             tracing::error!("failed to render push message");
             return;
         };
@@ -85,12 +90,25 @@ pub enum IngestOutcome {
 /// Ingest one **already-verified** event: store it (personal info split out, R5) and
 /// push it to WebSocket clients (redacted for viewers). Events from revoked nodes are
 /// refused with [`store::StoreError::NodeRevoked`].
-pub async fn ingest(state: &AppState, node: NodeId, seq: u64, ts: Timestamp, ev: Event) -> Result<IngestOutcome, store::StoreError> {
-    match state.store.insert_event(node, seq, ts, &ev, store::now_ns()).await? {
+pub async fn ingest(
+    state: &AppState,
+    node: NodeId,
+    seq: u64,
+    ts: Timestamp,
+    ev: Event,
+) -> Result<IngestOutcome, store::StoreError> {
+    match state
+        .store
+        .insert_event(node, seq, ts, &ev, store::now_ns())
+        .await?
+    {
         InsertOutcome::Duplicate => Ok(IngestOutcome::Duplicate),
         InsertOutcome::Inserted(stored) => {
             let v = redact::event_for_viewer(&stored);
-            state.broadcast(&WsMessage::Event { event: &stored }, &WsMessage::Event { event: &v });
+            state.broadcast(
+                &WsMessage::Event { event: &stored },
+                &WsMessage::Event { event: &v },
+            );
             Ok(IngestOutcome::Stored(stored))
         }
     }
@@ -98,10 +116,16 @@ pub async fn ingest(state: &AppState, node: NodeId, seq: u64, ts: Timestamp, ev:
 
 /// Store an alert from the alert engine and push it. The alert text must not contain
 /// personal info (R5); the alert engine owns that guarantee.
-pub async fn publish_alert(state: &AppState, alert: &NewAlert) -> Result<AlertRecord, store::StoreError> {
+pub async fn publish_alert(
+    state: &AppState,
+    alert: &NewAlert,
+) -> Result<AlertRecord, store::StoreError> {
     let rec = state.store.insert_alert(alert).await?;
     let v = redact::alert_for_viewer(&rec);
-    state.broadcast(&WsMessage::Alert { alert: &rec }, &WsMessage::Alert { alert: &v });
+    state.broadcast(
+        &WsMessage::Alert { alert: &rec },
+        &WsMessage::Alert { alert: &v },
+    );
     Ok(rec)
 }
 
@@ -114,9 +138,18 @@ pub fn router(state: AppState, static_dir: Option<PathBuf>) -> Router {
         .merge(api::routes())
         .route("/ws", axum::routing::get(ws::handler))
         .merge(api::static_routes(static_dir))
-        .layer(SetResponseHeaderLayer::if_not_present(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(CSP)))
-        .layer(SetResponseHeaderLayer::overriding(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff")))
-        .layer(SetResponseHeaderLayer::overriding(HeaderName::from_static("referrer-policy"), HeaderValue::from_static("no-referrer")))
+        .layer(SetResponseHeaderLayer::if_not_present(
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static(CSP),
+        ))
+        .layer(SetResponseHeaderLayer::overriding(
+            header::X_CONTENT_TYPE_OPTIONS,
+            HeaderValue::from_static("nosniff"),
+        ))
+        .layer(SetResponseHeaderLayer::overriding(
+            HeaderName::from_static("referrer-policy"),
+            HeaderValue::from_static("no-referrer"),
+        ))
         .layer(tower_http::trace::TraceLayer::new_for_http())
         .with_state(state)
 }
@@ -126,10 +159,21 @@ pub async fn build_state(cfg: &Config) -> anyhow::Result<AppState> {
     let store = Store::open_sqlite(&cfg.db_path).await?;
     for n in &cfg.nodes {
         let position = match (n.lat_e7, n.lon_e7) {
-            (Some(lat_e7), Some(lon_e7)) => Some(rfn_types::GeoPoint { lat_e7, lon_e7, alt_dm: n.alt_dm }),
+            (Some(lat_e7), Some(lon_e7)) => Some(rfn_types::GeoPoint {
+                lat_e7,
+                lon_e7,
+                alt_dm: n.alt_dm,
+            }),
             _ => None,
         };
-        store.upsert_node(&NewNode { id: n.node_id()?, name: n.name.clone(), position, public_key: n.public_key()? }).await?;
+        store
+            .upsert_node(&NewNode {
+                id: n.node_id()?,
+                name: n.name.clone(),
+                position,
+                public_key: n.public_key()?,
+            })
+            .await?;
     }
     Ok(AppState::new(store, Auth::new(&cfg.tokens)))
 }

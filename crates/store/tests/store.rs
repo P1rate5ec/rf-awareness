@@ -4,10 +4,13 @@
 use heapless::String as HString;
 use proptest::prelude::*;
 use rfn_types::{
-    Band, Detection, EmitterClass, Event, GeoPoint, Health, NodeId, PersonalInfo, RidObs, RidTransport,
-    TimeQuality, Timestamp, UasIdType,
+    Band, Detection, EmitterClass, Event, GeoPoint, Health, NodeId, PersonalInfo, RidObs,
+    RidTransport, TimeQuality, Timestamp, UasIdType,
 };
-use store::{ConsentScope, DAY_NS, InsertOutcome, NewAlert, NewConsent, NewNode, RetentionPolicy, Store, StoreError};
+use store::{
+    ConsentScope, DAY_NS, InsertOutcome, NewAlert, NewConsent, NewNode, RetentionPolicy, Store,
+    StoreError,
+};
 
 const NODE: NodeId = NodeId([7u8; 16]);
 const NOW: i64 = 1_800_000_000 * 1_000_000_000;
@@ -18,12 +21,22 @@ async fn store() -> (Store, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("t.sqlite");
     let s = Store::open_sqlite(path.to_str().unwrap()).await.unwrap();
-    s.upsert_node(&NewNode { id: NODE, name: "n1".into(), position: None, public_key: [1u8; 32] }).await.unwrap();
+    s.upsert_node(&NewNode {
+        id: NODE,
+        name: "n1".into(),
+        position: None,
+        public_key: [1u8; 32],
+    })
+    .await
+    .unwrap();
     (s, dir)
 }
 
 fn ts(ns: i64) -> Timestamp {
-    Timestamp { unix_ns: u64::try_from(ns).unwrap(), quality: TimeQuality::Ntp }
+    Timestamp {
+        unix_ns: u64::try_from(ns).unwrap(),
+        quality: TimeQuality::Ntp,
+    }
 }
 
 fn rid(with_operator: bool) -> Event {
@@ -34,13 +47,22 @@ fn rid(with_operator: bool) -> Event {
         channel: 37,
         uas_id_type: UasIdType::SerialNumber,
         uas_id: s("1581F5FKD229400T0001"),
-        ua_position: Some(GeoPoint { lat_e7: 438_500_000, lon_e7: -790_200_000, alt_dm: Some(1200) }),
+        ua_position: Some(GeoPoint {
+            lat_e7: 438_500_000,
+            lon_e7: -790_200_000,
+            alt_dm: Some(1200),
+        }),
         speed_cms: Some(500),
         track_cdeg: Some(9000),
         vertical_speed_cms: Some(0),
         operator_id: with_operator.then(|| PersonalInfo::new(s(OP_ID))),
-        operator_position: with_operator
-            .then(|| PersonalInfo::new(GeoPoint { lat_e7: OP_LAT, lon_e7: -790_211_111, alt_dm: None })),
+        operator_position: with_operator.then(|| {
+            PersonalInfo::new(GeoPoint {
+                lat_e7: OP_LAT,
+                lon_e7: -790_211_111,
+                alt_dm: None,
+            })
+        }),
     })
 }
 
@@ -60,18 +82,30 @@ fn det() -> Event {
 }
 
 async fn audit_count(s: &Store, action: &str) -> usize {
-    s.audit_entries(0, 10_000).await.unwrap().iter().filter(|e| e.action == action).count()
+    s.audit_entries(0, 10_000)
+        .await
+        .unwrap()
+        .iter()
+        .filter(|e| e.action == action)
+        .count()
 }
 
 #[tokio::test]
 async fn personal_info_is_split_out_and_every_read_is_audited() {
     let (s, _d) = store().await;
-    let InsertOutcome::Inserted(ev) = s.insert_event(NODE, 1, ts(NOW), &rid(true), NOW).await.unwrap() else {
+    let InsertOutcome::Inserted(ev) = s
+        .insert_event(NODE, 1, ts(NOW), &rid(true), NOW)
+        .await
+        .unwrap()
+    else {
         panic!("expected insert")
     };
     // The event body and the RID row never carry the operator fields.
     let body = ev.body.to_string();
-    assert!(!body.contains(OP_ID) && !body.contains(&OP_LAT.to_string()), "{body}");
+    assert!(
+        !body.contains(OP_ID) && !body.contains(&OP_LAT.to_string()),
+        "{body}"
+    );
     assert_eq!(ev.body["has_operator_info"], true);
     let stored = s.events_since(0, 10).await.unwrap();
     assert!(!stored[0].body.to_string().contains(OP_ID));
@@ -81,7 +115,11 @@ async fn personal_info_is_split_out_and_every_read_is_audited() {
 
     let reader = s.personal_info_reader();
     for i in 1..=3 {
-        let rec = reader.read("inv1", "case 2026-17", pid).await.unwrap().unwrap();
+        let rec = reader
+            .read("inv1", "case 2026-17", pid)
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(rec.operator_id.as_ref().unwrap().expose(), OP_ID);
         assert_eq!(rec.operator_position.unwrap().expose().lat_e7, OP_LAT);
         // Debug stays redacted.
@@ -89,12 +127,28 @@ async fn personal_info_is_split_out_and_every_read_is_audited() {
         assert_eq!(audit_count(&s, "personal_info.read").await, i);
     }
     // Missing ids are audited too.
-    assert!(reader.read("inv1", "case 2026-17", 999).await.unwrap().is_none());
+    assert!(
+        reader
+            .read("inv1", "case 2026-17", 999)
+            .await
+            .unwrap()
+            .is_none()
+    );
     assert_eq!(audit_count(&s, "personal_info.read").await, 4);
     let last = s.audit_entries(0, 100).await.unwrap().pop().unwrap();
-    assert_eq!((last.actor.as_str(), last.target.as_str(), last.reason.as_str()), ("inv1", "personal_info:999", "case 2026-17"));
+    assert_eq!(
+        (
+            last.actor.as_str(),
+            last.target.as_str(),
+            last.reason.as_str()
+        ),
+        ("inv1", "personal_info:999", "case 2026-17")
+    );
     // No reason, no read and no audit row.
-    assert!(matches!(reader.read("inv1", " ", pid).await, Err(StoreError::Invalid(_))));
+    assert!(matches!(
+        reader.read("inv1", " ", pid).await,
+        Err(StoreError::Invalid(_))
+    ));
     assert_eq!(audit_count(&s, "personal_info.read").await, 4);
     // The audit log never contains the personal values.
     let all = serde_json::to_string(&s.audit_entries(0, 100).await.unwrap()).unwrap();
@@ -107,15 +161,32 @@ async fn retention_removes_old_rows_and_keeps_new_ones() {
     let (s, _d) = store().await;
     let old_pi = NOW - 8 * DAY_NS; // past 7-day personal-info limit, inside 30-day detection limit
     let ancient = NOW - 31 * DAY_NS;
-    s.insert_event(NODE, 1, ts(old_pi), &rid(true), old_pi).await.unwrap();
-    s.insert_event(NODE, 2, ts(NOW - DAY_NS), &rid(true), NOW).await.unwrap();
-    s.insert_event(NODE, 3, ts(ancient), &det(), ancient).await.unwrap();
-    s.insert_event(NODE, 4, ts(NOW - 29 * DAY_NS), &det(), NOW).await.unwrap();
-    s.insert_alert(&NewAlert { ts_ns: ancient - 60 * DAY_NS, rule_id: "r".into(), severity: "high".into(), message: "m".into(), track_ref: None })
+    s.insert_event(NODE, 1, ts(old_pi), &rid(true), old_pi)
         .await
         .unwrap();
+    s.insert_event(NODE, 2, ts(NOW - DAY_NS), &rid(true), NOW)
+        .await
+        .unwrap();
+    s.insert_event(NODE, 3, ts(ancient), &det(), ancient)
+        .await
+        .unwrap();
+    s.insert_event(NODE, 4, ts(NOW - 29 * DAY_NS), &det(), NOW)
+        .await
+        .unwrap();
+    s.insert_alert(&NewAlert {
+        ts_ns: ancient - 60 * DAY_NS,
+        rule_id: "r".into(),
+        severity: "high".into(),
+        message: "m".into(),
+        track_ref: None,
+    })
+    .await
+    .unwrap();
 
-    let rep = s.run_retention(&RetentionPolicy::default(), NOW).await.unwrap();
+    let rep = s
+        .run_retention(&RetentionPolicy::default(), NOW)
+        .await
+        .unwrap();
     assert_eq!(rep.personal_info, 1);
     assert_eq!(rep.detections, 1);
     assert_eq!(rep.events, 1);
@@ -128,35 +199,68 @@ async fn retention_removes_old_rows_and_keeps_new_ones() {
     assert_eq!(old.personal_info_id, None, "old personal info unlinked");
     let new = rids.iter().find(|r| r.ts_ns != old_pi).unwrap();
     let reader = s.personal_info_reader();
-    assert!(reader.read("inv", "check", new.personal_info_id.unwrap()).await.unwrap().is_some());
+    assert!(
+        reader
+            .read("inv", "check", new.personal_info_id.unwrap())
+            .await
+            .unwrap()
+            .is_some()
+    );
     let dets = s.detections_since(0, 10).await.unwrap();
     assert_eq!(dets.len(), 1);
     assert_eq!(dets[0].ts_ns, NOW - 29 * DAY_NS);
     assert_eq!(audit_count(&s, "retention.run").await, 1);
 
     // Configurable: a 1-day personal-info policy removes the remaining one.
-    let p = RetentionPolicy { personal_info_days: 0, ..RetentionPolicy::default() };
+    let p = RetentionPolicy {
+        personal_info_days: 0,
+        ..RetentionPolicy::default()
+    };
     assert_eq!(s.run_retention(&p, NOW).await.unwrap().personal_info, 1);
-    assert!(s.rid_observations_since(0, 10).await.unwrap().iter().all(|r| r.personal_info_id.is_none()));
+    assert!(
+        s.rid_observations_since(0, 10)
+            .await
+            .unwrap()
+            .iter()
+            .all(|r| r.personal_info_id.is_none())
+    );
 }
 
 #[tokio::test]
 async fn audit_chain_detects_a_tampered_row() {
     let (s, _d) = store().await;
     for i in 0..5 {
-        s.append_audit(NOW + i, "admin", "test.action", &format!("t{i}"), "r").await.unwrap();
+        s.append_audit(NOW + i, "admin", "test.action", &format!("t{i}"), "r")
+            .await
+            .unwrap();
     }
     let ok = s.verify_chain().await.unwrap();
     assert!(ok.is_valid());
     assert_eq!(ok.rows, 5);
 
     // The table refuses updates and deletes.
-    assert!(sqlx::query("UPDATE audit_log SET actor = 'x' WHERE id = 3").execute(s.pool()).await.is_err());
-    assert!(sqlx::query("DELETE FROM audit_log WHERE id = 3").execute(s.pool()).await.is_err());
+    assert!(
+        sqlx::query("UPDATE audit_log SET actor = 'x' WHERE id = 3")
+            .execute(s.pool())
+            .await
+            .is_err()
+    );
+    assert!(
+        sqlx::query("DELETE FROM audit_log WHERE id = 3")
+            .execute(s.pool())
+            .await
+            .is_err()
+    );
 
     // An attacker with raw DB access drops the guard and edits row 3.
-    sqlx::query("DROP TRIGGER audit_log_no_update").execute(s.pool()).await.unwrap();
-    sqlx::query("UPDATE audit_log SET actor = 'someone-else' WHERE id = 3").execute(s.pool()).await.unwrap();
+    sqlx::query("DROP TRIGGER audit_log_no_update")
+        .execute(s.pool())
+        .await
+        .unwrap();
+    sqlx::query("UPDATE audit_log SET actor = 'someone-else' WHERE id = 3")
+        .execute(s.pool())
+        .await
+        .unwrap();
     let bad = s.verify_chain().await.unwrap();
     assert!(!bad.is_valid());
     assert_eq!(bad.rows, 2);
@@ -168,10 +272,18 @@ async fn audit_chain_detects_a_tampered_row() {
 async fn audit_chain_detects_a_deleted_row() {
     let (s, _d) = store().await;
     for i in 0..4 {
-        s.append_audit(NOW + i, "admin", "test.action", "t", "r").await.unwrap();
+        s.append_audit(NOW + i, "admin", "test.action", "t", "r")
+            .await
+            .unwrap();
     }
-    sqlx::query("DROP TRIGGER audit_log_no_delete").execute(s.pool()).await.unwrap();
-    sqlx::query("DELETE FROM audit_log WHERE id = 2").execute(s.pool()).await.unwrap();
+    sqlx::query("DROP TRIGGER audit_log_no_delete")
+        .execute(s.pool())
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM audit_log WHERE id = 2")
+        .execute(s.pool())
+        .await
+        .unwrap();
     let b = s.verify_chain().await.unwrap().broken.unwrap();
     assert_eq!((b.row_id, b.kind), (3, "prev_hash"));
 }
@@ -182,7 +294,9 @@ async fn concurrent_audit_appends_keep_the_chain_valid() {
     let mut hs = Vec::new();
     for i in 0..20 {
         let s = s.clone();
-        hs.push(tokio::spawn(async move { s.append_audit(NOW + i, "a", "x", "t", "r").await.unwrap() }));
+        hs.push(tokio::spawn(async move {
+            s.append_audit(NOW + i, "a", "x", "t", "r").await.unwrap()
+        }));
     }
     for h in hs {
         h.await.unwrap();
@@ -195,12 +309,30 @@ async fn concurrent_audit_appends_keep_the_chain_valid() {
 #[tokio::test]
 async fn duplicates_and_revoked_nodes() {
     let (s, _d) = store().await;
-    let h = Event::Health(Health { uptime_s: 1, temp_cdeg: None, free_heap: None, dropped_events: 0, fw_version: HString::try_from("0.1").unwrap() });
-    assert!(matches!(s.insert_event(NODE, 9, ts(NOW), &h, NOW).await.unwrap(), InsertOutcome::Inserted(_)));
-    assert_eq!(s.insert_event(NODE, 9, ts(NOW), &h, NOW).await.unwrap(), InsertOutcome::Duplicate);
-    assert_eq!(s.get_node(&NODE).await.unwrap().unwrap().last_seen_ns, Some(NOW));
+    let h = Event::Health(Health {
+        uptime_s: 1,
+        temp_cdeg: None,
+        free_heap: None,
+        dropped_events: 0,
+        fw_version: HString::try_from("0.1").unwrap(),
+    });
+    assert!(matches!(
+        s.insert_event(NODE, 9, ts(NOW), &h, NOW).await.unwrap(),
+        InsertOutcome::Inserted(_)
+    ));
+    assert_eq!(
+        s.insert_event(NODE, 9, ts(NOW), &h, NOW).await.unwrap(),
+        InsertOutcome::Duplicate
+    );
+    assert_eq!(
+        s.get_node(&NODE).await.unwrap().unwrap().last_seen_ns,
+        Some(NOW)
+    );
     assert!(s.revoke_node(&NODE, "admin", "stolen", NOW).await.unwrap());
-    assert!(matches!(s.insert_event(NODE, 10, ts(NOW), &h, NOW).await, Err(StoreError::NodeRevoked(_))));
+    assert!(matches!(
+        s.insert_event(NODE, 10, ts(NOW), &h, NOW).await,
+        Err(StoreError::NodeRevoked(_))
+    ));
     assert!(s.list_nodes().await.unwrap()[0].revoked);
     assert_eq!(audit_count(&s, "node.revoke").await, 1);
 }
@@ -208,7 +340,12 @@ async fn duplicates_and_revoked_nodes() {
 #[tokio::test]
 async fn consent_is_required_per_channel() {
     let (s, _d) = store().await;
-    assert!(s.active_consent("gate-north", ConsentScope::Metadata, NOW).await.unwrap().is_none());
+    assert!(
+        s.active_consent("gate-north", ConsentScope::Metadata, NOW)
+            .await
+            .unwrap()
+            .is_none()
+    );
     let id = s
         .add_consent(&NewConsent {
             channel: "gate-north".into(),
@@ -220,12 +357,39 @@ async fn consent_is_required_per_channel() {
         })
         .await
         .unwrap();
-    assert!(s.active_consent("gate-north", ConsentScope::Metadata, NOW).await.unwrap().is_some());
-    assert!(s.active_consent("gate-north", ConsentScope::Content, NOW).await.unwrap().is_none());
-    assert!(s.active_consent("gate-south", ConsentScope::Metadata, NOW).await.unwrap().is_none());
-    assert!(s.revoke_consent(id, "admin", "contract ended", NOW + 10).await.unwrap());
-    assert!(s.active_consent("gate-north", ConsentScope::Metadata, NOW + 10).await.unwrap().is_none());
-    assert_eq!(audit_count(&s, "consent.grant").await + audit_count(&s, "consent.revoke").await, 2);
+    assert!(
+        s.active_consent("gate-north", ConsentScope::Metadata, NOW)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        s.active_consent("gate-north", ConsentScope::Content, NOW)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        s.active_consent("gate-south", ConsentScope::Metadata, NOW)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        s.revoke_consent(id, "admin", "contract ended", NOW + 10)
+            .await
+            .unwrap()
+    );
+    assert!(
+        s.active_consent("gate-north", ConsentScope::Metadata, NOW + 10)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(
+        audit_count(&s, "consent.grant").await + audit_count(&s, "consent.revoke").await,
+        2
+    );
 }
 
 #[tokio::test]
