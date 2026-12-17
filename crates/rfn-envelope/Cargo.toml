@@ -1,0 +1,25 @@
+[package]
+name = "rfn-envelope"
+description = "Seal and verify rfn_types::Envelope with Ed25519; per-node replay window. no_std."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+std = ["ed25519-dalek/std", "rfn-types/std", "thiserror/std"]
+
+[dependencies]
+rfn-types = { path = "../rfn-types" }
+postcard.workspace = true
+heapless.workspace = true
+thiserror.workspace = true
+ed25519-dalek = { version = "2.2", default-features = false, features = ["fast", "zeroize"] }
+
+[dev-dependencies]
+proptest = "1"
+
+[lints]
+workspace = true
