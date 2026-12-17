@@ -1,0 +1,20 @@
+[package]
+name = "rfn-types"
+description = "Versioned wire schema for RF awareness nodes. The one place the wire format is defined. no_std."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+std = []
+
+[dependencies]
+serde.workspace = true
+heapless.workspace = true
+postcard.workspace = true
+
+[lints]
+workspace = true

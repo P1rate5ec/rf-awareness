@@ -1,0 +1,4 @@
+/target
+**/target
+*.sigmf-data
+/data/

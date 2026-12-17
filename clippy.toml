@@ -1,0 +1,5 @@
+# R4: never transmit. Ban SDR transmit APIs workspace-wide.
+disallowed-methods = [
+  { path = "soapysdr::Device::tx_stream", reason = "R4: receive-only system, never transmit" },
+  { path = "soapysdr::Device::tx_stream_args", reason = "R4: receive-only system, never transmit" },
+]
