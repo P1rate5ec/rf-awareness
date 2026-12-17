@@ -1,0 +1,36 @@
+[package]
+name = "rid-codec-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+# Not a member of the host workspace: own workspace so `cargo fuzz` builds it standalone.
+[workspace]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+rid-codec = { path = ".." }
+
+[[bin]]
+name = "message"
+path = "fuzz_targets/message.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "transport"
+path = "fuzz_targets/transport.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "wifi_filter"
+path = "fuzz_targets/wifi_filter.rs"
+test = false
+doc = false
+bench = false

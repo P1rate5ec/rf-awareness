@@ -1,0 +1,22 @@
+[package]
+name = "rid-codec"
+description = "no_std, no-alloc ASTM F3411-22a / Open Drone ID message codec, transport unwrappers and the R1 Wi-Fi frame filter."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+
+[dependencies]
+rfn-types = { workspace = true }
+heapless = { workspace = true }
+
+[dev-dependencies]
+proptest = "1"
+sha2 = "0.10"
+
+[lints]
+workspace = true
