@@ -1,0 +1,26 @@
+[package]
+name = "alerts"
+description = "Alert rule engine (TOML rules) and alert sinks (log, webhook/PTT gateway, SMS/email stubs). Text only; never keys a radio."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+rfn-types = { workspace = true, features = ["std"] }
+fusion = { path = "../fusion" }
+serde = { workspace = true, features = ["std"] }
+serde_json = "1"
+toml = "1"
+thiserror = { workspace = true, features = ["std"] }
+async-trait = "0.1"
+reqwest = { version = "0.13", features = ["json"] }
+tracing.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true }
+proptest = "1"
+
+[lints]
+workspace = true
