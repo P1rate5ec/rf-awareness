@@ -1,0 +1,44 @@
+# Baseline with no drones: only background Wi-Fi and land-mobile PTT activity.
+# Expected: health, channel counters and PTT activity metadata; no drone events.
+
+[scenario]
+name = "quiet-background"
+duration_s = 300
+seed = 7
+
+[site]
+name = "ajax-demo"
+origin = { lat = 43.85, lon = -79.03, alt_m = 90 }
+
+[[node]]
+id = "a1000000000000000000000000000001"
+position = { east_m = 0, north_m = 250, alt_m = 4 }
+sensors = { remote_id = true, sdr_bands = ["ism900", "gnss_l1", "uhf"] }
+
+[[node]]
+id = "a1000000000000000000000000000002"
+position = { east_m = -220, north_m = -130, alt_m = 4 }
+sensors = { remote_id = true, sdr_bands = ["ism900", "ism2400"] }
+
+[[node]]
+id = "a1000000000000000000000000000003"
+position = { east_m = 220, north_m = -130, alt_m = 4 }
+sensors = { remote_id = true, sdr_bands = ["ism900", "ism5800"] }
+
+[[wifi_ap]]
+id = "ap-clubhouse"
+position = { east_m = 30, north_m = 10, alt_m = 3 }
+channel = 6
+
+[[wifi_ap]]
+id = "ap-parking"
+position = { east_m = -260, north_m = -180, alt_m = 3 }
+channel = 1
+
+# Site security radio. Activity windows only: presence, frequency and power are
+# reported; audio is never demodulated (R1, R6).
+[[ptt_radio]]
+id = "security-ptt"
+position = { east_m = 100, north_m = 100, alt_m = 1.5 }
+freq_hz = 451.5e6
+active = [{ start_s = 40, end_s = 55 }, { start_s = 180, end_s = 190 }]

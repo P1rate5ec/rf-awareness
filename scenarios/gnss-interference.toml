@@ -1,0 +1,42 @@
+# GNSS L1 noise-floor rise (possible interference) seen by the nodes watching L1.
+# Detection only: the system reports the rise; it never transmits (R4).
+
+[scenario]
+name = "gnss-interference"
+duration_s = 300
+seed = 11
+
+[site]
+name = "ajax-demo"
+origin = { lat = 43.85, lon = -79.03, alt_m = 90 }
+
+[[node]]
+id = "a1000000000000000000000000000001"
+position = { east_m = 0, north_m = 250, alt_m = 4 }
+sensors = { remote_id = true, sdr_bands = ["ism900", "gnss_l1"] }
+clock = { quality = "pps" }
+
+[[node]]
+id = "a1000000000000000000000000000002"
+position = { east_m = -220, north_m = -130, alt_m = 4 }
+sensors = { remote_id = true, sdr_bands = ["ism900", "gnss_l1"] }
+
+[[node]]
+id = "a1000000000000000000000000000003"
+position = { east_m = 220, north_m = -130, alt_m = 4 }
+sensors = { remote_id = true, sdr_bands = ["ism900", "ism5800"] }
+
+# 15 dB rise for 60 s on every L1-capable node.
+[[interference]]
+band = "gnss_l1"
+start_s = 120
+duration_s = 60
+delta_db = 15
+
+# A 3 dB wobble on one node: below the reporting threshold, must not fire.
+[[interference]]
+band = "gnss_l1"
+start_s = 220
+duration_s = 30
+delta_db = 3
+nodes = ["a1000000000000000000000000000001"]
