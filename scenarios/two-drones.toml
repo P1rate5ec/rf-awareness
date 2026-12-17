@@ -1,0 +1,90 @@
+# Two drones over a demo site in Ajax, Ontario (public point near 43.85, -79.03).
+# d1 broadcasts Remote ID (BLE legacy) and flies a loop over the site.
+# d2 has NO Remote ID: it can only be seen by its RF emissions (900 MHz FHSS control,
+# 5.8 GHz video) at the nodes whose SDRs cover those bands.
+# All operator data here is fictitious. Operator fields are personal information (R5).
+
+[scenario]
+name = "two-drones"
+duration_s = 600
+seed = 42
+dt_ms = 100
+
+[site]
+name = "ajax-demo"
+origin = { lat = 43.85, lon = -79.03, alt_m = 90 }
+propagation = { exponent = 2.5, shadowing_sigma_db = 4.0, shadowing_tau_s = 10.0 }
+
+# Three nodes, roughly a 400 m triangle around the origin.
+[[node]]
+id = "a1000000000000000000000000000001"
+name = "north"
+position = { east_m = 0, north_m = 250, alt_m = 4 }
+sensors = { remote_id = true, sdr_bands = ["ism900", "gnss_l1"] }
+clock = { quality = "pps" }
+
+[[node]]
+id = "a1000000000000000000000000000002"
+name = "south-west"
+position = { east_m = -220, north_m = -130, alt_m = 4 }
+sensors = { remote_id = true, sdr_bands = ["ism900", "ism2400"] }
+clock = { quality = "ntp", offset_ms = 3.0, drift_ppm = 15.0 }
+
+[[node]]
+id = "a1000000000000000000000000000003"
+name = "south-east"
+position = { east_m = 220, north_m = -130, alt_m = 4 }
+sensors = { remote_id = true, sdr_bands = ["ism900", "ism5800"] }
+# Free-running clock with a step at t = 300 s (e.g. late NTP sync), to exercise
+# fusion's time handling.
+clock = { quality = "free", drift_ppm = -40.0, jumps = [{ at_s = 300, step_ms = 850 }] }
+
+[[drone]]
+id = "d1"
+uas_id = "SIMRID0000000000001"
+uas_id_type = "serial_number"
+remote_id = true
+rid = { transport = "ble_legacy", rate_hz = 1.0 }
+operator_id = "CAN-OP-SIM-0001"
+operator_position = { east_m = -40, north_m = -60, alt_m = 1.5 }
+start_s = 10
+loop_path = true
+rf = { control = { band = "ism2400", hopping = true, bandwidth_hz = 1.0e6, hop_rate_hz = 400, dwell_ms = 1.4, eirp_dbm = 20 } }
+waypoints = [
+  { east_m = -40, north_m = -60, alt_m = 0, speed_mps = 4 },
+  { east_m = -40, north_m = -60, alt_m = 60, speed_mps = 3 },
+  { east_m = 200, north_m = 150, alt_m = 80, speed_mps = 8 },
+  { east_m = -200, north_m = 200, alt_m = 80, speed_mps = 8 },
+  { east_m = -150, north_m = -150, alt_m = 70, speed_mps = 8 },
+]
+
+[[drone]]
+id = "d2"
+uas_id = "UNKNOWN-RF-ONLY"
+remote_id = false
+start_s = 60
+power_off_at_end = true
+rf = { control = { band = "ism900", hopping = true, bandwidth_hz = 500e3, hop_rate_hz = 50, dwell_ms = 10, eirp_dbm = 20 }, video = { band = "ism5800", bandwidth_hz = 20e6, eirp_dbm = 25 } }
+# Approaches from ~1.5 km north-east, loiters over the site, leaves to the west.
+waypoints = [
+  { lat = 43.8600, lon = -79.0170, alt_m = 100 },
+  { east_m = 50, north_m = 50, alt_m = 90, speed_mps = 12 },
+  { east_m = -50, north_m = 20, alt_m = 90, speed_mps = 3 },
+  { east_m = -1500, north_m = 0, alt_m = 110, speed_mps = 14 },
+]
+
+[[wifi_ap]]
+id = "ap-clubhouse"
+position = { east_m = 30, north_m = 10, alt_m = 3 }
+channel = 6
+
+[[wifi_ap]]
+id = "ap-parking"
+position = { east_m = -260, north_m = -180, alt_m = 3 }
+channel = 1
+eirp_dbm = 17
+
+[[wifi_ap]]
+id = "ap-neighbour"
+position = { east_m = 400, north_m = -300, alt_m = 6 }
+channel = 11
