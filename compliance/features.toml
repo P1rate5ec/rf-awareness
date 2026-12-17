@@ -1,0 +1,10 @@
+# R3: features that must never be on by default.
+#
+# `proprietary-droneid` gates decoding of DJI's proprietary DroneID broadcast. It is not
+# standards-based Remote ID and carries pilot location; it stays opt-in until Canadian
+# counsel signs off. The check fails if a listed feature is reachable from `default` in
+# any manifest, or if a non-optional dependency is declared with it.
+
+off_by_default = ["proprietary-droneid"]
+manifests = ["Cargo.toml", "crates/**/Cargo.toml", "firmware/**/Cargo.toml"]
+exclude = ["crates/xtask/fixtures/**"]

@@ -1,0 +1,13 @@
+version = 4
+
+[[package]]
+name = "hub"
+version = "0.1.0"
+dependencies = [
+ "mcudeck",
+]
+
+[[package]]
+name = "mcudeck"
+version = "0.1.0"
+source = "git+https://github.com/AryaKhaslana/mcudeck?rev=0123456#0123456"

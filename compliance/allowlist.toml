@@ -1,0 +1,29 @@
+# R1 (metadata only): byte-buffer fields allowed in wire types.
+#
+# `cargo xtask compliance` parses the files in `scan` and fails on any struct or
+# enum-variant field whose type is or contains a byte buffer (`Vec<u8>`, `&[u8]`,
+# `heapless::Vec<u8, N>`, `[u8; N]`, `Bytes`, or an alias of one) unless it is listed
+# here. Every entry needs a reason a reviewer can check: why this field cannot carry the
+# content of a third-party communication. Adding an entry needs review against
+# docs/design-rules.md (R1).
+#
+# Path forms: `Type.field`, `Type.0` (tuple field), `Enum::Variant.field`.
+
+scan = ["crates/rfn-types/src/**/*.rs"]
+exclude = []
+
+[[field]]
+path = "Envelope.payload"
+reason = "postcard encoding of our own `Event` (schema-checked on decode); never a captured frame."
+
+[[field]]
+path = "Envelope.sig"
+reason = "Ed25519 signature (64 bytes) over the envelope; produced by our own node key."
+
+[[field]]
+path = "NodeId.0"
+reason = "16-byte identifier of our own node; also the TLS certificate common name."
+
+[[field]]
+path = "SignedPart.payload"
+reason = "Borrowed view of `Envelope.payload` used only to compute the signature input."

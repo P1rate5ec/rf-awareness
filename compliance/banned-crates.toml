@@ -1,0 +1,139 @@
+# Banned crates (R1 metadata only, R4 never transmit, R8 mcudeck).
+#
+# `cargo xtask compliance` fails if any of these names appears in a lockfile below or in a
+# manifest's dependency tables (also as `package = "..."` renames and git URLs).
+# deny.toml `[bans] deny` lists the same names for `cargo deny`; a unit test keeps the
+# two lists in sync. Names are matched with `-` and `_` treated as equal.
+#
+# Selection (crates.io descriptions checked 2026-12-17 with `cargo search`/`cargo info`):
+# a crate is banned if its main purpose is recovering the content of someone else's
+# communications (voice vocoders, audio demodulators, Wi-Fi key/handshake capture,
+# video-link payload parsing), or if it is a general SDR stack with a transmit path that
+# would bypass `sdr-source` (receive-only wrapper over SoapySDR) and the clippy
+# `disallowed-methods` list. General-purpose crates (opus, aes, ieee80211 header parsers)
+# are not banned: R1 is also enforced by the wire-type check and code review.
+# To unban a crate, write an ADR and get counsel sign-off where the reason says so.
+
+lockfiles = ["Cargo.lock", "crates/**/Cargo.lock", "firmware/**/Cargo.lock"]
+manifests = ["Cargo.toml", "crates/**/Cargo.toml", "firmware/**/Cargo.toml"]
+exclude = ["crates/xtask/fixtures/**"]
+
+# --- R8: supply chain ---------------------------------------------------------------
+
+[[crate]]
+name = "mcudeck"
+rule = "R8"
+reason = "R8: new, unvetted dev tool (github.com/AryaKhaslana/mcudeck); dev machines only, built from a pinned, reviewed commit; never a product dependency."
+
+# --- R1: voice vocoders (digital voice content) -------------------------------------
+
+[[crate]]
+name = "codec2"
+rule = "R1"
+reason = "R1: Codec2 speech codec (FreeDV, M17 digital voice); decoding it recovers third-party voice."
+
+[[crate]]
+name = "codec2-sys"
+rule = "R1"
+reason = "R1: bindings to the Codec2 speech codec."
+
+[[crate]]
+name = "m17codec2"
+rule = "R1"
+reason = "R1: M17 digital radio Codec2 voice stream adapters."
+
+[[crate]]
+name = "m17core"
+rule = "R1"
+reason = "R1: M17 digital radio modem/TNC; demodulates third-party voice and data frames."
+
+[[crate]]
+name = "m17app"
+rule = "R1"
+reason = "R1/R4: M17 digital radio application layer with sound-card audio and serial PTT keying."
+
+[[crate]]
+name = "blip25-vocoder"
+rule = "R1"
+reason = "R1: P25 IMBE/AMBE+2 vocoder; decodes public-safety radio voice."
+
+[[crate]]
+name = "blip25-codec"
+rule = "R1"
+reason = "R1: P25 IMBE/AMBE+2 codec engine."
+
+[[crate]]
+name = "blip25-mbe"
+rule = "R1"
+reason = "R1: P25 MBE vocoder."
+
+[[crate]]
+name = "rmbe"
+rule = "R1"
+reason = "R1: AMBE+2 voice codec (P25 Phase II)."
+
+[[crate]]
+name = "sdr-p25"
+rule = "R1"
+reason = "R1: P25 protocol stack including IMBE/AMBE+2 vocoders."
+
+[[crate]]
+name = "sdr-stream"
+rule = "R1"
+reason = "R1: P25/DMR call recording container; storing calls is content, not metadata."
+
+[[crate]]
+name = "dmr-bridge-discord"
+rule = "R1"
+reason = "R1: relays DMR voice to Discord."
+
+# --- R1: analog audio demodulation ---------------------------------------------------
+
+[[crate]]
+name = "demod_fm"
+rule = "R1"
+reason = "R1: FM audio demodulator; PTT/LMR analog voice content."
+
+[[crate]]
+name = "fmradio"
+rule = "R1"
+reason = "R1: FM audio demodulator and RDS decoder."
+
+[[crate]]
+name = "monas-demod"
+rule = "R1"
+reason = "R1: AM/FM/CTCSS demodulation for a scanner application."
+
+# --- R1: Wi-Fi / video-link content ------------------------------------------------
+
+[[crate]]
+name = "wpawolf"
+rule = "R1"
+reason = "R1: WPA handshake/PMKID capture for key cracking; precursor to 802.11 payload decryption."
+
+[[crate]]
+name = "openipc-core"
+rule = "R1"
+reason = "R1: parses OpenIPC FPV video RTP payloads; drone video is third-party content."
+
+# --- R4: SDR stacks with transmit paths --------------------------------------------
+
+[[crate]]
+name = "seify"
+rule = "R4"
+reason = "R4: multi-SDR API with transmit streamers (SoapySDR, HackRF, USRP, Pluto); bypasses the rx-only sdr-source wrapper."
+
+[[crate]]
+name = "futuresdr"
+rule = "R4"
+reason = "R4/R1: SDR runtime with transmit sinks (via seify) and protocol decoders; bypasses sdr-source."
+
+[[crate]]
+name = "rustradio"
+rule = "R4"
+reason = "R4/R1: SDR flow-graph library with sink blocks for SoapySDR/UHD and FM audio demodulation; bypasses sdr-source."
+
+[[crate]]
+name = "sdr-net"
+rule = "R4"
+reason = "R4: network server exposing HackRF/USRP devices to remote clients; device control outside sdr-source."

@@ -1,0 +1,141 @@
+# CI for the host workspace and (when present) the firmware workspace.
+# Every job here is a merge gate; the compliance checks are design rules R1-R9
+# (docs/design-rules.md), not style.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  RUST_BACKTRACE: "1"
+  # System libraries some crates link against (SoapySDR for sdr-source's rx path).
+  APT_PACKAGES: pkg-config libsoapysdr-dev
+
+jobs:
+  fmt:
+    name: rustfmt
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - run: cargo fmt --all --check
+
+  clippy:
+    name: clippy (-D warnings)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $APT_PACKAGES
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: host
+      # clippy.toml bans SDR transmit methods (R4); the workspace lint makes it deny.
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+  test:
+    name: tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $APT_PACKAGES
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: host
+      - run: cargo test --workspace --locked
+
+  compliance:
+    name: compliance (R1 R3 R4 R8 R9)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $APT_PACKAGES
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release
+      - name: Source, manifest, lockfile and wording checks
+        run: cargo xtask compliance
+      # R3: release build with default features only; R4: no transmit symbols in any
+      # shipped binary (hub-daemon, server, rfn-sim, ...).
+      - name: Release build (default features)
+        run: cargo build --workspace --bins --release --locked
+      - name: Transmit-symbol check on every release binary
+        run: |
+          set -euo pipefail
+          args=()
+          while IFS= read -r -d '' bin; do
+            args+=(--binary "$bin")
+          done < <(find target/release -maxdepth 1 -type f -perm -u+x ! -name '*.so' ! -name '*.d' -print0)
+          echo "checking ${#args[@]} argument(s)"
+          if [ ${#args[@]} -eq 0 ]; then echo "no binaries built"; exit 0; fi
+          cargo xtask compliance --only r4 "${args[@]}"
+
+  deny:
+    name: cargo deny (licences, bans, sources)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check licenses bans sources
+
+  advisories:
+    name: cargo deny (advisories, informational)
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check advisories
+
+  firmware:
+    name: firmware (ESP32-S3)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Detect firmware workspace
+        id: detect
+        run: |
+          if [ -f firmware/Cargo.toml ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "firmware/Cargo.toml absent; skipping firmware build" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - if: steps.detect.outputs.present == 'true'
+        uses: esp-rs/xtensa-toolchain@v1.6
+        with:
+          default: true
+          buildtargets: esp32s3
+          ldproxy: false
+      - if: steps.detect.outputs.present == 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: firmware
+          shared-key: firmware
+      - if: steps.detect.outputs.present == 'true'
+        name: Build firmware
+        working-directory: firmware
+        run: cargo build --release --locked
+      # The R1/R3/R4/R8/R9 checks already cover firmware/** from the compliance job.
+      # TODO(phase1): host tests of the sniffer filter (100k random frames, R1) and a
+      # Wokwi/QEMU smoke test, as in plan section 5 week 11.
