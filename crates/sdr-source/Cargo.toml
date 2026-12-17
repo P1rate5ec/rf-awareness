@@ -1,0 +1,29 @@
+[package]
+name = "sdr-source"
+description = "Receive-only IQ sources: SigMF and raw file replay, deterministic synthetic scenarios, SoapySDR RX (feature-gated), and the R7 raw-IQ capture policy."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+# Live SDR receive via libSoapySDR (C library, 0.8). Receive streams only (R4).
+soapy = ["dep:soapysdr"]
+
+[dependencies]
+num-complex = "0.4"
+rustfft = "6"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = { workspace = true }
+time = { version = "0.3", features = ["formatting", "parsing"] }
+soapysdr = { version = "0.5", optional = true }
+
+[dev-dependencies]
+proptest = "1"
+tempfile = "3"
+
+[lints]
+workspace = true
