@@ -1,0 +1,7 @@
+# Stable Rust (1.97 at the time of writing; MSRV is `rust-version` in Cargo.toml).
+# TODO(phase1): pin to an exact release (e.g. "1.97.0") once every dev machine and CI
+# image has that toolchain installed, so builds are reproducible.
+[toolchain]
+channel = "stable"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

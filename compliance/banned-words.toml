@@ -1,0 +1,23 @@
+# R9 (honest claims): words never used in docs, UI copy or string literals.
+#
+# Say "detection" and "jam-resilient". These words overclaim (nothing is immune to
+# jamming) or describe mitigation, which this receive-only product does not do.
+# Matching is case-insensitive by substring; `-` also matches a space, `_` or nothing.
+# This file and the xtask fixtures are excluded from the scan.
+
+words = ["unjammable", "non-jammable", "defeat", "neutralise", "neutralize"]
+
+# Text files scanned line by line.
+text = [
+  "README.md",
+  "docs/**/*",
+  "web/**/*",
+  "crates/**/README.md",
+  "firmware/**/README.md",
+  "scenarios/**/*.toml",
+]
+
+# Rust files whose string literals and doc comments are scanned.
+rust = ["crates/**/*.rs", "firmware/**/*.rs"]
+
+exclude = ["compliance/**", "crates/xtask/fixtures/**"]

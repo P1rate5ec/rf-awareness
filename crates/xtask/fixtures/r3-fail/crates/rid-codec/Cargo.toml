@@ -1,0 +1,9 @@
+[package]
+name = "rid-codec"
+version = "0.1.0"
+edition = "2024"
+
+[features]
+default = ["std", "proprietary-droneid"]
+std = []
+proprietary-droneid = []

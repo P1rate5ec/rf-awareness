@@ -1,0 +1,8 @@
+[package]
+name = "node-esp32"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+rfn-types = { path = "../../crates/rfn-types" }
+heapless = "0.8"
