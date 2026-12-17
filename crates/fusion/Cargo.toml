@@ -1,0 +1,19 @@
+[package]
+name = "fusion"
+description = "Track association for RF awareness: Remote ID tracks (Kalman), RF-only emitter tracks, RID correlation, role-based redaction."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+rfn-types = { workspace = true, features = ["std"] }
+serde = { workspace = true, features = ["std"] }
+heapless.workspace = true
+
+[dev-dependencies]
+proptest = "1"
+
+[lints]
+workspace = true
