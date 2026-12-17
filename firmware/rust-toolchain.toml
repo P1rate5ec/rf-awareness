@@ -1,0 +1,6 @@
+[toolchain]
+# ESP32-C6 (RISC-V) builds on stable Rust. For ESP32-S3 (Xtensa) see README: it needs the
+# `esp` toolchain from espup instead.
+channel = "stable"
+components = ["rust-src", "clippy", "rustfmt"]
+targets = ["riscv32imac-unknown-none-elf"]
