@@ -1,0 +1,28 @@
+[package]
+name = "store"
+description = "Persistence for the RF awareness server and hub: SQLite (Phase 0/hub), Postgres migration, retention (R5), hash-chained audit log."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+rfn-types = { workspace = true, features = ["std"] }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite-bundled", "migrate", "macros"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+hex = "0.4"
+thiserror = { workspace = true, features = ["std"] }
+tokio = { version = "1", features = ["sync"] }
+tracing.workspace = true
+heapless = "0.8"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+tempfile = "3"
+proptest = "1"
+
+[lints]
+workspace = true
