@@ -1,0 +1,13 @@
+[build]
+target = "riscv32imac-unknown-none-elf"
+
+[target.riscv32imac-unknown-none-elf]
+# Never invoked by CI or by build agents (no hardware). For a developer with a board:
+runner = "espflash flash --monitor --chip esp32c6"
+rustflags = [
+  # Required for backtraces on RISC-V.
+  "-C", "force-frame-pointers",
+]
+
+[env]
+ESP_LOG = "info"

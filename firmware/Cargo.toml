@@ -1,0 +1,25 @@
+[workspace]
+resolver = "3"
+members = ["node-esp32"]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+license = "Proprietary"
+# Pinned to the toolchain used in CI. The esp-hal 1.3 / esp-radio 1.0.0-rc.0 generation
+# needs rustc 1.100; until CI moves, the MSRV-aware resolver keeps us on esp-hal 1.2.x.
+rust-version = "1.97"
+publish = false
+
+[profile.dev]
+# Rust debug builds are too slow / big for the radio stack.
+opt-level = "s"
+
+[profile.release]
+codegen-units = 1
+debug = 2
+debug-assertions = false
+incremental = false
+lto = "fat"
+opt-level = "s"
+overflow-checks = false

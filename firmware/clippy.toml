@@ -1,0 +1,8 @@
+# Separate from the host workspace's clippy.toml (clippy picks the nearest one), so the
+# R4 list is repeated here and extended with the radio-transmit APIs of esp-radio.
+# R4: this node is receive-only. Nothing may key the radio on purpose.
+disallowed-methods = [
+  { path = "esp_radio::wifi::sniffer::Sniffer::send_raw_frame", reason = "R4: receive-only node, never transmit raw 802.11 frames" },
+  { path = "esp_radio::wifi::WifiController::connect_async", reason = "R4/R10: sniffer node does not associate; uplink is wired serial" },
+  { path = "esp_radio::wifi::WifiController::scan_async", reason = "R4: active scans transmit probe requests; use passive promiscuous capture" },
+]
