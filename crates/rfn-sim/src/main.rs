@@ -4,6 +4,7 @@
 //! rfn-sim run scenarios/two-drones.toml --fast --out events.jsonl
 //! rfn-sim run scenarios/two-drones.toml --speed 4        # real time x4, JSON lines to stdout
 //! rfn-sim validate scenarios/two-drones.toml
+//! rfn-sim run scenarios/link-health-demo.toml --fast --out events.jsonl --truth truth.jsonl
 //! ```
 
 use std::fs::File;
@@ -52,6 +53,10 @@ enum Cmd {
         /// Keep operator ID / operator position in the output (synthetic data only; R5).
         #[arg(long)]
         include_personal_info: bool,
+        /// Also write ground truth as JSON lines, one per simulated second: friendly
+        /// link causes and SINR components, GNSS state, interference sources.
+        #[arg(long)]
+        truth: Option<PathBuf>,
     },
     /// Parse and validate a scenario file; print problems and exit non-zero if invalid.
     Validate { scenario: PathBuf },
@@ -69,6 +74,7 @@ fn main() -> ExitCode {
             seed,
             duration_s,
             include_personal_info,
+            truth,
         } => run(RunArgs {
             scenario,
             fast,
@@ -77,6 +83,7 @@ fn main() -> ExitCode {
             seed,
             duration_s,
             include_personal_info,
+            truth,
         }),
     };
     match res {
@@ -95,11 +102,15 @@ fn validate(path: PathBuf) -> Result<()> {
                 eprintln!("warning: {w}");
             }
             println!(
-                "OK: {} ({}): {} node(s), {} drone(s), {} Wi-Fi AP(s), {} PTT radio(s), {} interference event(s), {} s, seed {}",
+                "OK: {} ({}): {} node(s), {} drone(s) ({} friendly, {} own link(s)), {} GCS, {} interference source(s), {} Wi-Fi AP(s), {} PTT radio(s), {} interference event(s), {} s, seed {}",
                 path.display(),
                 sc.scenario.name,
                 sc.nodes.len(),
                 sc.drones.len(),
+                sc.drones.iter().filter(|d| d.friendly).count(),
+                sc.drones.iter().map(|d| d.links.len()).sum::<usize>(),
+                sc.gcs.len(),
+                sc.interferers.len(),
                 sc.wifi_aps.len(),
                 sc.ptt_radios.len(),
                 sc.interference.len(),
@@ -120,6 +131,29 @@ struct RunArgs {
     seed: Option<u64>,
     duration_s: Option<f64>,
     include_personal_info: bool,
+    truth: Option<PathBuf>,
+}
+
+/// Writes one ground-truth JSON line per simulated second.
+struct TruthLog {
+    w: BufWriter<File>,
+    next_ms: u64,
+}
+
+impl TruthLog {
+    fn record(&mut self, sim: &Simulator) -> Result<()> {
+        while sim.now_ms() >= self.next_ms {
+            let line = serde_json::json!({
+                "t_ms": sim.now_ms(),
+                "links": sim.link_truth(),
+                "gnss": sim.gnss_truth(),
+                "interferers": sim.interferer_truth(),
+            });
+            writeln!(self.w, "{line}").context("writing truth")?;
+            self.next_ms += 1000;
+        }
+        Ok(())
+    }
 }
 
 fn run(a: RunArgs) -> Result<()> {
@@ -149,11 +183,28 @@ fn run(a: RunArgs) -> Result<()> {
         JsonlSink::new(BufWriter::new(writer)).include_personal_info(a.include_personal_info);
     let mut sink = StatsSink::new(jsonl);
 
+    let mut truth = match &a.truth {
+        Some(p) => Some(TruthLog {
+            w: BufWriter::new(
+                File::create(p).with_context(|| format!("creating {}", p.display()))?,
+            ),
+            next_ms: 1000,
+        }),
+        None => None,
+    };
+
     let started = std::time::Instant::now();
     if a.fast {
-        sim.run(&mut sink);
+        while sim.step(&mut sink) {
+            if let Some(t) = truth.as_mut() {
+                t.record(&sim)?;
+            }
+        }
     } else {
-        run_realtime(&mut sim, &mut sink, a.speed)?;
+        run_realtime(&mut sim, &mut sink, a.speed, truth.as_mut())?;
+    }
+    if let Some(mut t) = truth {
+        t.w.flush().context("writing truth")?;
     }
     let (jsonl, counts, hash) = sink.finish();
     jsonl.finish().context("writing events")?;
@@ -177,6 +228,7 @@ fn run_realtime<W: Write>(
     sim: &mut Simulator,
     sink: &mut StatsSink<JsonlSink<W>>,
     speed: f64,
+    mut truth: Option<&mut TruthLog>,
 ) -> Result<()> {
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_time()
@@ -196,6 +248,9 @@ fn run_realtime<W: Write>(
                     }
                     // Flush each step so `tail -f` and pipes see events promptly.
                     sink.inner.flush().context("writing events")?;
+                    if let Some(t) = truth.as_mut() {
+                        t.record(sim)?;
+                    }
                 }
                 _ = &mut ctrl_c => {
                     eprintln!("interrupted at t = {:.1} s", sim.now_ms() as f64 / 1000.0);

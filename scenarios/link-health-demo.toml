@@ -1,0 +1,264 @@
+# Link-health demo over the Ajax demo site (public point near 43.85, -79.03).
+#
+# Two friendly survey drones (f1, f2) with a 2.4 GHz hopping control link and a
+# 5.8 GHz video link each, one unknown drone without Remote ID, four sensor nodes,
+# and a timeline in which one thing goes wrong at a time, with quiet periods between:
+#
+#     0 -  60 s  quiet
+#    60 - 120 s  co-channel Wi-Fi-like traffic on f1's video channel
+#   180 - 240 s  wideband noise source across 2.4 GHz (both control links)
+#   300 - 360 s  narrowband interferer inside f2's video channel
+#   420 - 480 s  swept source across the 5.8 GHz video channels
+#   540 - 600 s  pulsed source in 2.4 GHz (both control links)
+#   660 - 720 s  GNSS L1 interference period
+#   780 - 850 s  plain antenna fault on f1 (no interference source involved)
+#
+# Every interference source here is a number in the model: nothing is transmitted
+# and no waveform is generated (R4, R11). All operator data is fictitious; operator
+# fields are personal information (R5).
+
+[scenario]
+name = "link-health-demo"
+duration_s = 900
+seed = 2027
+dt_ms = 100
+link_report_interval_s = 1.0
+
+[site]
+name = "ajax-demo"
+origin = { lat = 43.85, lon = -79.03, alt_m = 90 }
+propagation = { exponent = 2.6, shadowing_sigma_db = 1.5, shadowing_tau_s = 10.0 }
+
+[[node]]
+id = "a1000000000000000000000000000001"
+name = "north"
+position = { east_m = 0, north_m = 330, alt_m = 4 }
+sensors = { remote_id = true, sdr_bands = ["ism2400", "ism5800", "gnss_l1"] }
+clock = { quality = "pps" }
+
+[[node]]
+id = "a1000000000000000000000000000002"
+name = "south-west"
+position = { east_m = -320, north_m = -120, alt_m = 4 }
+sensors = { remote_id = true, sdr_bands = ["ism900", "ism2400"] }
+
+[[node]]
+id = "a1000000000000000000000000000003"
+name = "south-east"
+position = { east_m = 370, north_m = -120, alt_m = 4 }
+sensors = { remote_id = true, sdr_bands = ["ism900", "ism5800", "gnss_l1"] }
+
+[[node]]
+id = "a1000000000000000000000000000004"
+name = "centre"
+position = { east_m = 30, north_m = 60, alt_m = 6 }
+sensors = { remote_id = true, sdr_bands = ["ism2400", "ism5800", "gnss_l1"] }
+clock = { quality = "pps" }
+
+# Ground control station of both friendly drones. Its node id is the publisher of
+# their LinkTelemetry and GnssStatus events.
+[[gcs]]
+id = "gcs1"
+position = { east_m = -60, north_m = -80, alt_m = 2 }
+node_id = "c1000000000000000000000000000001"
+
+# ---------------------------------------------------------------- friendly drones
+
+[[drone]]
+id = "f1"
+uas_id = "SIMFRIEND0000000001"
+remote_id = true
+rid = { transport = "ble_legacy", rate_hz = 1.0 }
+operator_id = "CAN-OP-SIM-0101"
+operator_position = { east_m = -60, north_m = -80, alt_m = 1.5 }
+start_s = 0
+loop_path = true
+friendly = true
+gcs = "gcs1"
+gnss = { sats = 12, cn0_dbhz = 45 }
+rf = { control = { band = "ism2400", hopping = true, bandwidth_hz = 0.8e6, hop_rate_hz = 100, dwell_ms = 4, eirp_dbm = 12 }, video = { band = "ism5800", bandwidth_hz = 10e6, center_hz = 5785e6, eirp_dbm = 27 } }
+# West half of the survey area, lawnmower pattern at 60 m.
+waypoints = [
+  { east_m = -100, north_m = -60, alt_m = 60, speed_mps = 8 },
+  { east_m = -300, north_m = -60, alt_m = 60, speed_mps = 8 },
+  { east_m = -300, north_m = 280, alt_m = 60, speed_mps = 8 },
+  { east_m = -200, north_m = 280, alt_m = 60, speed_mps = 8 },
+  { east_m = -200, north_m = -60, alt_m = 60, speed_mps = 8 },
+  { east_m = -100, north_m = 280, alt_m = 60, speed_mps = 8 },
+  { east_m = 0, north_m = 280, alt_m = 60, speed_mps = 8 },
+]
+# 780 - 850 s: an antenna or feed-line fault takes 24 dB off both links.
+antenna_fault = [{ start_s = 780, end_s = 850, loss_db = 24 }]
+
+[[drone.link]]
+kind = "control"
+band = "ism2400"
+hopping = true
+bandwidth_hz = 0.8e6
+hop_span_hz = 80e6
+center_hz = 2440e6
+vehicle_tx_dbm = 10
+gcs_tx_dbm = 10
+vehicle_antenna_gain_db = 2
+gcs_antenna_gain_db = 2
+packet_rate_hz = 100
+packet_airtime_ms = 4
+required_snr_db = -5
+failsafe_windows = 3
+
+[[drone.link]]
+kind = "video"
+band = "ism5800"
+center_hz = 5785e6
+bandwidth_hz = 10e6
+vehicle_tx_dbm = 25
+vehicle_antenna_gain_db = 2
+gcs_antenna_gain_db = 8
+packet_rate_hz = 200
+packet_airtime_ms = 1
+required_snr_db = 8
+
+[[drone]]
+id = "f2"
+uas_id = "SIMFRIEND0000000002"
+remote_id = true
+rid = { transport = "ble_legacy", rate_hz = 1.0 }
+operator_id = "CAN-OP-SIM-0101"
+operator_position = { east_m = -60, north_m = -80, alt_m = 1.5 }
+start_s = 0
+loop_path = true
+friendly = true
+gcs = "gcs1"
+gnss = { sats = 11, cn0_dbhz = 45 }
+rf = { control = { band = "ism2400", hopping = true, bandwidth_hz = 0.8e6, hop_rate_hz = 100, dwell_ms = 4, eirp_dbm = 12 }, video = { band = "ism5800", bandwidth_hz = 10e6, center_hz = 5825e6, eirp_dbm = 27 } }
+# East half of the survey area at 80 m.
+waypoints = [
+  { east_m = 60, north_m = -60, alt_m = 80, speed_mps = 8 },
+  { east_m = 300, north_m = -60, alt_m = 80, speed_mps = 8 },
+  { east_m = 300, north_m = 280, alt_m = 80, speed_mps = 8 },
+  { east_m = 220, north_m = 280, alt_m = 80, speed_mps = 8 },
+  { east_m = 220, north_m = -60, alt_m = 80, speed_mps = 8 },
+  { east_m = 140, north_m = 280, alt_m = 80, speed_mps = 8 },
+  { east_m = 60, north_m = 280, alt_m = 80, speed_mps = 8 },
+]
+
+[[drone.link]]
+kind = "control"
+band = "ism2400"
+hopping = true
+bandwidth_hz = 0.8e6
+hop_span_hz = 80e6
+center_hz = 2440e6
+vehicle_tx_dbm = 10
+gcs_tx_dbm = 10
+vehicle_antenna_gain_db = 2
+gcs_antenna_gain_db = 2
+packet_rate_hz = 100
+packet_airtime_ms = 4
+required_snr_db = -5
+failsafe_windows = 3
+
+[[drone.link]]
+kind = "video"
+band = "ism5800"
+center_hz = 5825e6
+bandwidth_hz = 10e6
+vehicle_tx_dbm = 25
+vehicle_antenna_gain_db = 2
+gcs_antenna_gain_db = 8
+packet_rate_hz = 200
+packet_airtime_ms = 1
+required_snr_db = 8
+
+# ---------------------------------------------------------------- unknown drone
+
+# No Remote ID: visible only by its 900 MHz control emissions. Crosses the site
+# from the north-east between about 250 s and 520 s.
+[[drone]]
+id = "u1"
+uas_id = "UNKNOWN-RF-ONLY"
+remote_id = false
+start_s = 250
+power_off_at_end = true
+rf = { control = { band = "ism900", hopping = true, bandwidth_hz = 500e3, hop_rate_hz = 50, dwell_ms = 10, eirp_dbm = 20 } }
+waypoints = [
+  { east_m = 900, north_m = 800, alt_m = 100 },
+  { east_m = 200, north_m = 150, alt_m = 90, speed_mps = 10 },
+  { east_m = -100, north_m = 100, alt_m = 90, speed_mps = 6 },
+  { east_m = -900, north_m = 300, alt_m = 110, speed_mps = 10 },
+]
+
+# ---------------------------------------------------------------- interference sources
+
+# 60 - 120 s: Wi-Fi-like traffic on the 20 MHz channel around 5785 MHz, close to the
+# GCS, busy half of the time. Reaches f1's video (received at the GCS); f2's video
+# on 5825 MHz is not touched.
+[[interferer]]
+id = "wifi-5785"
+position = { east_m = -20, north_m = -120, alt_m = 5 }
+band = "ism5800"
+kind = "co_channel_wifi"
+eirp_dbm = 20
+center_hz = 5785e6
+bandwidth_hz = 20e6
+occupancy = 0.5
+active = [{ start_s = 60, end_s = 120 }]
+
+# 180 - 240 s: flat noise across the 2.4 GHz band from the middle of the survey area.
+[[interferer]]
+id = "wideband-2g4"
+position = { east_m = 0, north_m = 100, alt_m = 3 }
+band = "ism2400"
+kind = "wideband_noise"
+eirp_dbm = 30
+center_hz = 2441e6
+bandwidth_hz = 80e6
+active = [{ start_s = 180, end_s = 240 }]
+
+# 300 - 360 s: a 3 MHz wide signal inside f2's 10 MHz video channel, near the GCS.
+[[interferer]]
+id = "narrow-5825"
+position = { east_m = -90, north_m = -40, alt_m = 3 }
+band = "ism5800"
+kind = "narrowband"
+eirp_dbm = 10
+center_hz = 5825e6
+bandwidth_hz = 3e6
+active = [{ start_s = 300, end_s = 360 }]
+
+# 420 - 480 s: a 1 MHz wide signal sweeping 5775 - 5835 MHz five times a second.
+[[interferer]]
+id = "swept-5g8"
+position = { east_m = -100, north_m = -120, alt_m = 3 }
+band = "ism5800"
+kind = "swept"
+eirp_dbm = 15
+bandwidth_hz = 1e6
+sweep_start_hz = 5775e6
+sweep_end_hz = 5835e6
+sweep_rate_hz_per_s = 300e6
+active = [{ start_s = 420, end_s = 480 }]
+
+# 540 - 600 s: 6 ms bursts every 20 ms over 40 MHz of the 2.4 GHz band.
+[[interferer]]
+id = "pulsed-2g4"
+position = { east_m = 50, north_m = 150, alt_m = 3 }
+band = "ism2400"
+kind = "pulsed"
+eirp_dbm = 36
+center_hz = 2440e6
+bandwidth_hz = 40e6
+pulse_period_ms = 20
+pulse_width_ms = 6
+active = [{ start_s = 540, end_s = 600 }]
+
+# 660 - 720 s: a 2 MHz wide source on GNSS L1 in the survey area.
+[[interferer]]
+id = "l1-source"
+position = { east_m = 100, north_m = 100, alt_m = 2 }
+band = "gnss_l1"
+kind = "wideband_noise"
+eirp_dbm = 10
+center_hz = 1575.42e6
+bandwidth_hz = 2e6
+active = [{ start_s = 660, end_s = 720 }]

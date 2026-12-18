@@ -1,0 +1,132 @@
+# Control case for link health: NO interference sources at all. The only things that
+# degrade the friendly links are distance and an antenna fault, so every degradation
+# here has the true cause "range or antenna".
+#
+# r1 flies about 3 km out to the north-east and back: its links fade with range and
+# recover. r2 stays close and has an antenna fault from 200 s to 260 s.
+# All operator data is fictitious; operator fields are personal information (R5).
+
+[scenario]
+name = "link-range-only"
+duration_s = 600
+seed = 77
+dt_ms = 100
+
+[site]
+name = "ajax-demo"
+origin = { lat = 43.85, lon = -79.03, alt_m = 90 }
+propagation = { exponent = 2.6, shadowing_sigma_db = 1.5, shadowing_tau_s = 10.0 }
+
+[[node]]
+id = "a1000000000000000000000000000001"
+name = "north"
+position = { east_m = 0, north_m = 330, alt_m = 4 }
+sensors = { remote_id = true, sdr_bands = ["ism2400", "ism5800", "gnss_l1"] }
+clock = { quality = "pps" }
+
+[[node]]
+id = "a1000000000000000000000000000002"
+name = "south-west"
+position = { east_m = -320, north_m = -120, alt_m = 4 }
+sensors = { remote_id = true, sdr_bands = ["ism900", "ism2400"] }
+
+[[node]]
+id = "a1000000000000000000000000000003"
+name = "south-east"
+position = { east_m = 370, north_m = -120, alt_m = 4 }
+sensors = { remote_id = true, sdr_bands = ["ism900", "ism5800", "gnss_l1"] }
+
+[[gcs]]
+id = "gcs1"
+position = { east_m = -60, north_m = -80, alt_m = 2 }
+node_id = "c1000000000000000000000000000001"
+
+[[drone]]
+id = "r1"
+uas_id = "SIMFRIEND0000000011"
+remote_id = true
+operator_id = "CAN-OP-SIM-0102"
+operator_position = { east_m = -60, north_m = -80, alt_m = 1.5 }
+start_s = 0
+friendly = true
+gcs = "gcs1"
+gnss = { sats = 12 }
+# Out to about 3 km and back at 22 m/s.
+waypoints = [
+  { east_m = -60, north_m = -40, alt_m = 60 },
+  { east_m = 2100, north_m = 2100, alt_m = 100, speed_mps = 22 },
+  { east_m = -60, north_m = -40, alt_m = 60, speed_mps = 22 },
+]
+
+[[drone.link]]
+kind = "control"
+band = "ism2400"
+hopping = true
+bandwidth_hz = 0.8e6
+hop_span_hz = 80e6
+center_hz = 2440e6
+vehicle_tx_dbm = 10
+gcs_tx_dbm = 10
+vehicle_antenna_gain_db = 2
+gcs_antenna_gain_db = 2
+packet_rate_hz = 100
+packet_airtime_ms = 4
+required_snr_db = -5
+
+[[drone.link]]
+kind = "video"
+band = "ism5800"
+center_hz = 5785e6
+bandwidth_hz = 10e6
+vehicle_tx_dbm = 25
+vehicle_antenna_gain_db = 2
+gcs_antenna_gain_db = 8
+packet_rate_hz = 200
+packet_airtime_ms = 1
+required_snr_db = 8
+
+[[drone]]
+id = "r2"
+uas_id = "SIMFRIEND0000000012"
+remote_id = true
+operator_id = "CAN-OP-SIM-0102"
+operator_position = { east_m = -60, north_m = -80, alt_m = 1.5 }
+start_s = 0
+loop_path = true
+friendly = true
+gcs = "gcs1"
+gnss = { sats = 13 }
+waypoints = [
+  { east_m = 60, north_m = -60, alt_m = 80, speed_mps = 8 },
+  { east_m = 300, north_m = -60, alt_m = 80, speed_mps = 8 },
+  { east_m = 300, north_m = 280, alt_m = 80, speed_mps = 8 },
+  { east_m = 60, north_m = 280, alt_m = 80, speed_mps = 8 },
+]
+antenna_fault = [{ start_s = 200, end_s = 260, loss_db = 30 }]
+
+[[drone.link]]
+kind = "control"
+band = "ism2400"
+hopping = true
+bandwidth_hz = 0.8e6
+hop_span_hz = 80e6
+center_hz = 2440e6
+vehicle_tx_dbm = 10
+gcs_tx_dbm = 10
+vehicle_antenna_gain_db = 2
+gcs_antenna_gain_db = 2
+packet_rate_hz = 100
+packet_airtime_ms = 4
+required_snr_db = -5
+
+[[drone.link]]
+kind = "video"
+band = "ism5800"
+center_hz = 5825e6
+bandwidth_hz = 10e6
+vehicle_tx_dbm = 25
+vehicle_antenna_gain_db = 2
+gcs_antenna_gain_db = 8
+packet_rate_hz = 200
+packet_airtime_ms = 1
+required_snr_db = 8

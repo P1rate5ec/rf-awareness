@@ -1,0 +1,105 @@
+# Antennas for the vehicle and the ground station. Ground antenna mass is not added to the vehicle.
+
+[[item]]
+id = "dipole_900"
+name = "900 MHz half-wave dipole"
+price_cad_est = 12.0
+source = "Representative values for the class; not a specific product."
+as_of = "2026-12-18"
+verified = false
+note = "All values are estimates."
+mass_g = 12.0
+gain_dbi = 2.15
+freq_min_hz = 860.0e6
+freq_max_hz = 960.0e6
+
+[[item]]
+id = "dipole_2g4"
+name = "2.4 GHz dipole"
+price_cad_est = 8.0
+source = "Representative values for the class; not a specific product."
+as_of = "2026-12-18"
+verified = false
+note = "All values are estimates."
+mass_g = 4.0
+gain_dbi = 2.15
+freq_min_hz = 2400.0e6
+freq_max_hz = 2500.0e6
+
+[[item]]
+id = "dipole_5g8"
+name = "5.8 GHz dipole / cloverleaf"
+price_cad_est = 12.0
+source = "Representative values for the class; not a specific product."
+as_of = "2026-12-18"
+verified = false
+note = "All values are estimates."
+mass_g = 6.0
+gain_dbi = 2.0
+freq_min_hz = 5600.0e6
+freq_max_hz = 5950.0e6
+
+[[item]]
+id = "yagi_900_9dbi"
+name = "900 MHz Yagi, 9 dBi (ground)"
+price_cad_est = 90.0
+source = "Representative values for the class; not a specific product."
+as_of = "2026-12-18"
+verified = false
+note = "All values are estimates."
+mass_g = 400.0
+gain_dbi = 9.0
+freq_min_hz = 890.0e6
+freq_max_hz = 940.0e6
+
+[[item]]
+id = "patch_2g4_8dbi"
+name = "2.4 GHz patch, 8 dBi (ground)"
+price_cad_est = 40.0
+source = "Representative values for the class; not a specific product."
+as_of = "2026-12-18"
+verified = false
+note = "All values are estimates."
+mass_g = 80.0
+gain_dbi = 8.0
+freq_min_hz = 2400.0e6
+freq_max_hz = 2500.0e6
+
+[[item]]
+id = "patch_5g8_14dbi"
+name = "5.8 GHz patch array, 14 dBi (ground)"
+price_cad_est = 60.0
+source = "Representative values for the class; not a specific product."
+as_of = "2026-12-18"
+verified = false
+note = "All values are estimates."
+mass_g = 120.0
+gain_dbi = 14.0
+freq_min_hz = 5600.0e6
+freq_max_hz = 5950.0e6
+
+[[item]]
+id = "lte_blade_2dbi"
+name = "LTE wideband blade, 2 dBi"
+price_cad_est = 20.0
+source = "Representative values for the class; not a specific product."
+as_of = "2026-12-18"
+verified = false
+note = "All values are estimates."
+mass_g = 15.0
+gain_dbi = 2.0
+freq_min_hz = 690.0e6
+freq_max_hz = 2700.0e6
+
+[[item]]
+id = "cell_sector_15dbi"
+name = "Cell site sector antenna, 15 dBi (network side, not purchased)"
+price_cad_est = 0.0
+source = "Representative values for the class; not a specific product."
+as_of = "2026-12-18"
+verified = false
+note = "All values are estimates."
+mass_g = 0.0
+gain_dbi = 15.0
+freq_min_hz = 690.0e6
+freq_max_hz = 2700.0e6

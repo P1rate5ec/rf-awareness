@@ -1,0 +1,26 @@
+[package]
+name = "itm-ntia"
+description = "Rust port of the NTIA/ITS Longley-Rice Irregular Terrain Model (ITM) v1.4 reference implementation, checked against its published test vectors."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+name = "itm_ntia"
+path = "src/lib.rs"
+
+[features]
+default = ["serde"]
+# Serde derives on the public data types. The numerical port itself uses no dependencies.
+serde = ["dep:serde"]
+
+[dependencies]
+serde = { version = "1", default-features = false, features = ["derive"], optional = true }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+serde = { version = "1", default-features = false, features = ["derive"] }

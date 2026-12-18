@@ -1,0 +1,22 @@
+[package]
+name = "drone-build"
+description = "Multirotor parts catalogue and build calculator: weight, thrust, hover power, endurance, cold derating, radio range, and a vehicle definition for the simulator."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive", "std"] }
+toml = "1"
+thiserror = { workspace = true }
+
+[dev-dependencies]
+serde_json = "1"
+
+[lints]
+workspace = true

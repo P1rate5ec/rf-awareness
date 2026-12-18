@@ -1,0 +1,20 @@
+[package]
+name = "report"
+description = "Link-health report: one self-contained HTML file (inline CSS and SVG, no scripts) and a machine-readable JSON."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+link-health = { path = "../link-health" }
+rfn-types = { workspace = true, features = ["std"] }
+heapless = { workspace = true }
+serde = { version = "1", features = ["derive", "std"] }
+# float_roundtrip: report.json must read back to exactly the numbers written.
+serde_json = { version = "1", features = ["float_roundtrip"] }
+thiserror = { workspace = true }
+
+[lints]
+workspace = true

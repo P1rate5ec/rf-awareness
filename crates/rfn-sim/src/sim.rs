@@ -14,6 +14,9 @@ use rfn_types::{
 };
 
 use crate::geo::{self, LatLon};
+use crate::gnss::GnssReceiverModel;
+use crate::link::{GnssTruth, InterfererTruth, LinkTruth, LinkWorld, NodeView, Src};
+use crate::propagation::{LogDistance, PathModel};
 use crate::radio::{self, SDR_SNR_50_DB};
 use crate::rng::Rng;
 use crate::scenario::{
@@ -60,6 +63,7 @@ enum LinkKey {
 struct Channel {
     rng: Rng,
     prop: Propagation,
+    model: Box<dyn PathModel>,
     shadow: BTreeMap<(usize, LinkKey), (f64, f64)>,
 }
 
@@ -91,7 +95,7 @@ impl Channel {
         eirp_dbm: f64,
         t_s: f64,
     ) -> f64 {
-        let pl = radio::path_loss_db(f_hz, dist(node_pos, tx_pos), self.prop.exponent);
+        let pl = self.model.path_loss_db(f_hz, tx_pos, node_pos);
         eirp_dbm - pl - self.shadowing(node, key, t_s)
     }
 }
@@ -271,7 +275,41 @@ pub struct Simulator {
     next_health_ms: u64,
     next_chstats_ms: u64,
     next_rf_ms: u64,
-    pending: Vec<(u64, usize, Event)>,
+    pending: Vec<(u64, Src, Event)>,
+    /// Friendly links, GNSS status and positioned interference sources (plan 14).
+    ext: LinkWorld,
+}
+
+/// Rectangle and resolution for [`Simulator::interference_grid`], in local metres.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct GridSpec {
+    pub east_min_m: f64,
+    pub east_max_m: f64,
+    pub north_min_m: f64,
+    pub north_max_m: f64,
+    pub rows: usize,
+    pub cols: usize,
+    /// Height above the site origin's ground at which the grid is evaluated.
+    pub alt_m: f64,
+}
+
+/// Interference power over a grid, laid out as the dashboard field API expects.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct InterferenceGrid {
+    pub band: BandName,
+    pub t_ms: u64,
+    pub unit: String,
+    /// South-west and north-east corners as (lat, lon) degrees.
+    pub sw: (f64, f64),
+    pub ne: (f64, f64),
+    pub rows: usize,
+    pub cols: usize,
+    pub min: f64,
+    pub max: f64,
+    /// Row-major, south to north, west to east; dBm at cell centres.
+    pub values: Vec<f64>,
+    /// Value that means "no interference power".
+    pub nodata: f64,
 }
 
 fn s_to_ms(s: f64) -> u64 {
@@ -405,6 +443,16 @@ impl Simulator {
             })
             .collect();
 
+        let views = nodes
+            .iter()
+            .map(|n| NodeView {
+                pos: n.pos,
+                bands: n.bands.clone(),
+                nf_db: n.nf_db,
+            })
+            .collect();
+        let ext = LinkWorld::new(sc, views);
+
         let m = &sc.scenario;
         let (health_ms, chstats_ms, rf_ms) = (
             s_to_ms(m.health_interval_s),
@@ -416,6 +464,9 @@ impl Simulator {
             ch: Channel {
                 rng,
                 prop: sc.site.propagation,
+                model: Box::new(LogDistance {
+                    exponent: sc.site.propagation.exponent,
+                }),
                 shadow: BTreeMap::new(),
             },
             dt_ms: m.dt_ms as u64,
@@ -434,7 +485,125 @@ impl Simulator {
             next_chstats_ms: chstats_ms,
             next_rf_ms: rf_ms,
             pending: Vec::new(),
+            ext,
         })
+    }
+
+    /// Site origin (WGS-84), the reference of all local east/north/up positions.
+    pub fn origin(&self) -> Origin {
+        self.origin
+    }
+
+    /// The path-loss model in use.
+    pub fn path_model(&self) -> &dyn PathModel {
+        self.ch.model.as_ref()
+    }
+
+    /// Replace the path-loss model (default: the site's log-distance model). It is
+    /// used for every link: sensor nodes, friendly links and interference sources.
+    /// Call before the first step to keep a run reproducible.
+    pub fn set_path_model(&mut self, model: Box<dyn PathModel>) {
+        self.ch.model = model;
+    }
+
+    /// Replace the GNSS receiver model of friendly vehicle `vehicle` (a drone id).
+    /// Returns `false` if there is no such friendly vehicle.
+    pub fn set_gnss_model(&mut self, vehicle: &str, model: Box<dyn GnssReceiverModel>) -> bool {
+        self.ext.set_gnss_model(vehicle, model)
+    }
+
+    /// Node ids under which ground control stations publish, in scenario order.
+    pub fn gcs_node_ids(&self) -> Vec<NodeId> {
+        self.ext.gcs_nodes()
+    }
+
+    /// Ground truth of every friendly link at the current simulation time: true
+    /// dominant cause, SINR components and per-source shares.
+    pub fn link_truth(&self) -> Vec<LinkTruth> {
+        let t = self.now_ms as f64 / 1000.0;
+        let drones = &self.drones;
+        self.ext.link_truth(
+            &|di, t| (drones[di].state(t).0, drones[di].airborne(t)),
+            t,
+            self.ch.model.as_ref(),
+        )
+    }
+
+    /// Ground truth of every friendly vehicle's GNSS reception at the current time.
+    pub fn gnss_truth(&self) -> Vec<GnssTruth> {
+        let t = self.now_ms as f64 / 1000.0;
+        let drones = &self.drones;
+        self.ext.gnss_truth(
+            &|di, t| (drones[di].state(t).0, drones[di].airborne(t)),
+            t,
+            self.ch.model.as_ref(),
+        )
+    }
+
+    /// Every `[[interferer]]` with its position and whether it is active now.
+    pub fn interferer_truth(&self) -> Vec<InterfererTruth> {
+        self.ext.interferer_truth(self.now_ms as f64 / 1000.0)
+    }
+
+    /// Total time-averaged interference power (dBm, into a 0 dBi antenna) inside
+    /// `band` at a local position, from all `[[interferer]]` sources active now.
+    /// Returns [`crate::link::NO_INTERFERENCE_DBM`] when there is none.
+    pub fn interference_dbm_at(
+        &self,
+        band: BandName,
+        east_m: f64,
+        north_m: f64,
+        alt_m: f64,
+    ) -> f64 {
+        self.ext.interference_dbm_at(
+            band,
+            [east_m, north_m, alt_m],
+            self.now_ms as f64 / 1000.0,
+            self.ch.model.as_ref(),
+        )
+    }
+
+    /// Fill a grid with [`Self::interference_dbm_at`] values (for a heatmap layer).
+    pub fn interference_grid(&self, band: BandName, g: &GridSpec) -> InterferenceGrid {
+        let (rows, cols) = (g.rows.max(1), g.cols.max(1));
+        let (de, dn) = (
+            (g.east_max_m - g.east_min_m) / cols as f64,
+            (g.north_max_m - g.north_min_m) / rows as f64,
+        );
+        let mut values = Vec::with_capacity(rows * cols);
+        let (mut min, mut max) = (f64::INFINITY, f64::NEG_INFINITY);
+        for r in 0..rows {
+            for c in 0..cols {
+                let v = self.interference_dbm_at(
+                    band,
+                    g.east_min_m + (c as f64 + 0.5) * de,
+                    g.north_min_m + (r as f64 + 0.5) * dn,
+                    g.alt_m,
+                );
+                min = min.min(v);
+                max = max.max(v);
+                values.push(v);
+            }
+        }
+        let o = LatLon {
+            lat: self.origin.lat,
+            lon: self.origin.lon,
+        };
+        let sw = geo::from_enu(o, g.east_min_m, g.north_min_m);
+        let ne = geo::from_enu(o, g.east_max_m, g.north_max_m);
+        InterferenceGrid {
+            band,
+            t_ms: self.now_ms,
+            unit: "dBm".into(),
+            sw: (sw.lat, sw.lon),
+            ne: (ne.lat, ne.lon),
+            rows,
+            cols,
+            min,
+            max,
+            values,
+            nodata: crate::link::NO_INTERFERENCE_DBM,
+        }
     }
 
     /// Current simulation time (ms since t = 0).
@@ -499,11 +668,36 @@ impl Simulator {
             self.next_health_ms += self.health_ms;
         }
 
+        {
+            let drones = &self.drones;
+            self.ext.step(
+                t0,
+                t1,
+                &|di, t| (drones[di].state(t).0, drones[di].airborne(t)),
+                self.ch.model.as_ref(),
+                &mut self.pending,
+            );
+        }
+
         let mut batch = std::mem::take(&mut self.pending);
         batch.sort_by_key(|(t, _, _)| *t); // stable: ties keep generation order
-        for (t, node, ev) in batch {
-            let ts = self.timestamp(node, t);
-            sink.emit(self.nodes[node].id, ts, ev);
+        for (t, src, ev) in batch {
+            match src {
+                Src::Node(node) => {
+                    let ts = self.timestamp(node, t);
+                    sink.emit(self.nodes[node].id, ts, ev);
+                }
+                // A ground control station reports on true simulation time.
+                Src::Gcs(g) => {
+                    let ts = Timestamp {
+                        unix_ns: self
+                            .start_unix_ns
+                            .saturating_add(t.saturating_mul(1_000_000)),
+                        quality: TimeQuality::Ntp,
+                    };
+                    sink.emit(self.ext.gcs_node(g), ts, ev);
+                }
+            }
         }
         self.now_ms = t1;
         true
@@ -614,7 +808,8 @@ impl Simulator {
                 let mut obs = obs_template.clone();
                 obs.rssi_dbm = clamp_i8(rx);
                 obs.channel = channel;
-                self.pending.push((t_ms, ni, Event::RidObservation(obs)));
+                self.pending
+                    .push((t_ms, Src::Node(ni), Event::RidObservation(obs)));
             }
         }
     }
@@ -650,7 +845,14 @@ impl Simulator {
                 continue;
             }
             let (npos, nf) = (self.nodes[ni].pos, self.nodes[ni].nf_db);
-            let noise = radio::noise_floor_dbm(bw_hz, nf) + self.floor_rise_db(ni, band, t_ms);
+            let mut noise = radio::noise_floor_dbm(bw_hz, nf) + self.floor_rise_db(ni, band, t_ms);
+            // Positioned interference sources raise the floor by their in-channel power.
+            let extra_mw =
+                self.ext
+                    .node_interference_mw(ni, band, f_hz, bw_hz, t, self.ch.model.as_ref());
+            if extra_mw > 0.0 {
+                noise = 10.0 * (10f64.powf(noise / 10.0) + extra_mw).log10();
+            }
             let rx = self.ch.rx_dbm(ni, npos, key, tx, f_hz, eirp, t);
             let snr = rx - noise;
             if !self
@@ -674,7 +876,8 @@ impl Simulator {
                 class: shape.class,
                 confidence_milli: (conf * 1000.0).round() as u16,
             };
-            self.pending.push((t_ms, ni, Event::RfDetection(det)));
+            self.pending
+                .push((t_ms, Src::Node(ni), Event::RfDetection(det)));
         }
     }
 
@@ -812,7 +1015,8 @@ impl Simulator {
                     mean_rssi_dbm: mean,
                     max_rssi_dbm: max,
                 };
-                self.pending.push((t_ms, ni, Event::ChannelStats(ev)));
+                self.pending
+                    .push((t_ms, Src::Node(ni), Event::ChannelStats(ev)));
             }
         }
     }
@@ -846,7 +1050,8 @@ impl Simulator {
                         current_cdb: clamp_i16((baseline + rise) * 10.0),
                         duration_ms: (t_ms - start).min(u32::MAX as u64) as u32,
                     };
-                    self.pending.push((t_ms, ni, Event::FloorRise(ev)));
+                    self.pending
+                        .push((t_ms, Src::Node(ni), Event::FloorRise(ev)));
                 }
                 self.intf[ii].next_report_ms += FLOOR_RISE_REPORT_MS;
             }
@@ -871,7 +1076,7 @@ impl Simulator {
                 dropped_events: 0,
                 fw_version: hstr(SIM_FW_VERSION),
             };
-            self.pending.push((t_ms, ni, Event::Health(ev)));
+            self.pending.push((t_ms, Src::Node(ni), Event::Health(ev)));
         }
     }
 }
@@ -885,7 +1090,7 @@ struct DetShape {
 }
 
 /// Local (east, north, up) to wire `GeoPoint` (HAE = origin ground + up).
-fn self_geopoint(origin: Origin, p: Vec3) -> GeoPoint {
+pub(crate) fn self_geopoint(origin: Origin, p: Vec3) -> GeoPoint {
     let ll = geo::from_enu(
         LatLon {
             lat: origin.lat,

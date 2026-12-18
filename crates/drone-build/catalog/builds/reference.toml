@@ -1,0 +1,29 @@
+# The project's reference prototype: Holybro X650 class quad, Pixhawk 6X, Jetson Orin Nano.
+name = "Reference prototype (X650 class)"
+frame = "holybro_x650"
+motor = "tmotor_mn4014_kv330"
+propeller = "gemfan_1555_cf"
+esc = "tekko32_f4_45a"
+battery = "lipo_6s_10000"
+battery_count = 1
+flight_controller = "pixhawk_6x"
+companion = "jetson_orin_nano_8gb"
+payloads = ["gps_m10", "power_module"]
+extra_mass_g = 150.0
+
+[[radios]]
+radio = "elrs_900_rx"
+mode = "50hz"
+vehicle_antenna = "dipole_900"
+ground_antenna = "dipole_900"
+
+[[radios]]
+radio = "digital_video_5g8"
+mode = "low_rate"
+vehicle_antenna = "dipole_5g8"
+ground_antenna = "patch_5g8_14dbi"
+
+[[radios]]
+radio = "lte_cat4_modem"
+vehicle_antenna = "lte_blade_2dbi"
+ground_antenna = "cell_sector_15dbi"
