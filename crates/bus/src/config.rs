@@ -452,8 +452,10 @@ mod tests {
                 "key_exprs": [
                     format!("rfn/v1/s1/{h}/rid"), format!("rfn/v1/s1/{h}/det"),
                     format!("rfn/v1/s1/{h}/psd"), format!("rfn/v1/s1/{h}/health"),
+                    format!("rfn/v1/s1/{h}/link"),
                     format!("rfn/v1/s1/{e}/rid"), format!("rfn/v1/s1/{e}/det"),
                     format!("rfn/v1/s1/{e}/psd"), format!("rfn/v1/s1/{e}/health"),
+                    format!("rfn/v1/s1/{e}/link"),
                 ]
             })
         );

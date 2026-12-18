@@ -19,19 +19,28 @@ pub enum Stream {
     Cfg,
     /// Server -> hub delivery ack (highest verified seq).
     Ack,
+    /// Own-link and GNSS telemetry from friendly vehicles, and link-health scores (plan 14).
+    Link,
 }
 
 impl Stream {
-    pub const ALL: [Stream; 6] = [
+    pub const ALL: [Stream; 7] = [
         Stream::Rid,
         Stream::Det,
         Stream::Psd,
         Stream::Health,
         Stream::Cfg,
         Stream::Ack,
+        Stream::Link,
     ];
     /// Streams a hub publishes on.
-    pub const UPLINK: [Stream; 4] = [Stream::Rid, Stream::Det, Stream::Psd, Stream::Health];
+    pub const UPLINK: [Stream; 5] = [
+        Stream::Rid,
+        Stream::Det,
+        Stream::Psd,
+        Stream::Health,
+        Stream::Link,
+    ];
     /// Streams without personal information (safe for dashboards / the MQTT bridge).
     pub const NON_PERSONAL: [Stream; 3] = [Stream::Det, Stream::Psd, Stream::Health];
 
@@ -43,6 +52,7 @@ impl Stream {
             Stream::Health => keys::STREAM_HEALTH,
             Stream::Cfg => keys::STREAM_CFG,
             Stream::Ack => keys::STREAM_ACK,
+            Stream::Link => keys::STREAM_LINK,
         }
     }
 
@@ -60,6 +70,7 @@ impl Stream {
             Event::RfDetection(_) | Event::FloorRise(_) => Stream::Det,
             Event::ChannelStats(_) => Stream::Psd,
             Event::Health(_) => Stream::Health,
+            Event::LinkTelemetry(_) | Event::GnssStatus(_) | Event::LinkHealth(_) => Stream::Link,
         }
     }
 
