@@ -1,0 +1,18 @@
+[package]
+name = "mod-signals"
+description = "Simulation platform modules (mod-signals)."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+simkit = { path = "../simkit" }
+sim-services = { path = "../sim-services" }
+serde = { version = "1", features = ["derive", "std"] }
+serde_json = "1"
+toml = "1"
+
+[lints]
+workspace = true

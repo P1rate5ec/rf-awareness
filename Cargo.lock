@@ -2257,6 +2257,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "mod-rf"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sim-services",
+ "simkit",
+ "toml",
+]
+
+[[package]]
+name = "mod-signals"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sim-services",
+ "simkit",
+ "toml",
+]
+
+[[package]]
+name = "mod-world"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sim-services",
+ "simkit",
+ "toml",
+]
+
+[[package]]
 name = "nanorand"
 version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3830,6 +3863,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "sim-services"
+version = "0.1.0"
+dependencies = [
+ "terrain",
+ "vehicle",
+]
+
+[[package]]
 name = "simd-adler32"
 version = "0.3.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3849,6 +3890,16 @@ name = "simdutf8"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
+
+[[package]]
+name = "simkit"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror",
+ "toml",
+]
 
 [[package]]
 name = "siphasher"
