@@ -1,0 +1,97 @@
+# Battery packs. cell_resistance_mohm is for one series position at 25 C.
+
+[[item]]
+id = "lipo_6s_5200"
+name = "LiPo 6S 5200 mAh"
+price_cad_est = 160.0
+source = "https://docs.holybro.com/drone-development-kit/x650-development-kit/overview"
+as_of = "2026-12-18"
+verified = false
+note = "Capacity and 750 g mass are the example pack on the X650 page (checked today). Estimates: discharge rate, resistance, usable fraction."
+mass_g = 750.0
+chemistry = "lipo"
+cells = 6
+capacity_mah = 5200.0
+max_discharge_c = 15.0
+cell_resistance_mohm = 3.5
+usable_fraction = 0.8
+
+[[item]]
+id = "lipo_6s_8000"
+name = "LiPo 6S 8000 mAh"
+price_cad_est = 230.0
+source = "Representative values for the class; not a specific product."
+as_of = "2026-12-18"
+verified = false
+note = "All values are estimates."
+mass_g = 1000.0
+chemistry = "lipo"
+cells = 6
+capacity_mah = 8000.0
+max_discharge_c = 15.0
+cell_resistance_mohm = 2.5
+usable_fraction = 0.8
+
+[[item]]
+id = "lipo_6s_10000"
+name = "LiPo 6S 10000 mAh"
+price_cad_est = 280.0
+source = "https://docs.holybro.com/drone-development-kit/x650-development-kit/overview"
+as_of = "2026-12-18"
+verified = false
+note = "Capacity and 1200 g mass are the example pack on the X650 page (checked today). Estimates: discharge rate, resistance, usable fraction."
+mass_g = 1200.0
+chemistry = "lipo"
+cells = 6
+capacity_mah = 10000.0
+max_discharge_c = 15.0
+cell_resistance_mohm = 2.0
+usable_fraction = 0.8
+
+[[item]]
+id = "lipo_6s_16000"
+name = "LiPo 6S 16000 mAh"
+price_cad_est = 420.0
+source = "Representative values for the class; not a specific product."
+as_of = "2026-12-18"
+verified = false
+note = "All values are estimates."
+mass_g = 1950.0
+chemistry = "lipo"
+cells = 6
+capacity_mah = 16000.0
+max_discharge_c = 12.0
+cell_resistance_mohm = 1.5
+usable_fraction = 0.8
+
+[[item]]
+id = "liion_6s4p_20000"
+name = "Li-ion 6S4P 21700, 20000 mAh"
+price_cad_est = 450.0
+source = "Representative values for a pack of 24 high-energy 21700 cells; not a specific product."
+as_of = "2026-12-18"
+verified = false
+note = "All values are estimates. Low discharge rate: check the full-throttle warning."
+mass_g = 1830.0
+chemistry = "li_ion"
+cells = 6
+capacity_mah = 20000.0
+max_discharge_c = 1.5
+cell_resistance_mohm = 6.5
+usable_fraction = 0.85
+
+[[item]]
+id = "lipo_4s_5000"
+name = "LiPo 4S 5000 mAh"
+price_cad_est = 90.0
+source = "Representative values for the class; not a specific product."
+as_of = "2026-12-18"
+verified = false
+note = "All values are estimates."
+mass_g = 480.0
+chemistry = "lipo"
+cells = 4
+capacity_mah = 5000.0
+max_discharge_c = 20.0
+cell_resistance_mohm = 3.5
+usable_fraction = 0.8

@@ -1,0 +1,21 @@
+[package]
+name = "sig-hf"
+description = "Simplified HF (3 to 30 MHz) skywave and ground-wave model: MUF, skip zone, absorption, noise, SNR. Not VOACAP."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive", "std"] }
+thiserror = { workspace = true }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+serde_json = "1"

@@ -1,0 +1,182 @@
+# Every signal kind in one run: point-to-point, LoRa, HF, GNSS, satellite broadcast, deep
+# space, TCP and bundles. Simulated only. Here the Mars link has no contact for the
+# first 20 model minutes, so bundles wait in storage while TCP retries its handshake.
+
+[sim]
+id = "signals-all"
+title = "Every signal: Earth, orbit and deep space"
+description = "A UHF link over real terrain, a LoRa network, HF through a model day, GNSS with interference, a satellite broadcast downlink in rain, the Earth-Mars link, and TCP against bundles over a Mars-length delay with a late contact."
+duration_s = 240
+dt_ms = 1000
+frame_ms = 1000
+seed = 7
+start_utc = "2027-03-20T04:00:00Z"
+origin = { lat = 43.87, lon = -79.04, zoom = 10.0 }
+speed = 10.0
+
+# Real terrain for the modules below: the two elevation tiles built into the program
+# cover the Ajax area; a tile cache (fetched beforehand, never during a run) widens it.
+# Where there is no real data the signal modules get no terrain rather than made-up
+# hills. Remove this module and they fall back to flat ground and say so.
+[[module]]
+kind = "terrain"
+name = "terrain"
+fallback = "none"
+
+[[module]]
+kind = "p2p-link"
+name = "uhf"
+model = "itm"
+frequency_hz = 450e6
+bandwidth_hz = 12500
+tx_power_dbm = 30
+required_snr_db = 12
+noise_figure_db = 6
+profile_points = 128
+[module.a]
+name = "Ajax waterfront"
+lat = 43.8170
+lon = -79.0260
+height_agl_m = 15
+gain_dbi = 6
+[module.b]
+name = "Greenwood"
+lat = 43.9270
+lon = -79.0610
+height_agl_m = 10
+gain_dbi = 6
+[module.coverage]
+radius_m = 14000
+rows = 25
+cols = 25
+rx_height_agl_m = 2
+rx_gain_dbi = 0
+
+[[module]]
+kind = "lora-network"
+name = "lora"
+model = "tr38901-uma"
+frequency_hz = 915e6
+bandwidth_hz = 125e3
+tx_power_dbm = 14
+payload_len = 20
+mean_interval_s = 30
+channels = 8
+window_s = 20
+[module.gateway]
+name = "Ajax gateway"
+lat = 43.8509
+lon = -79.0204
+height_agl_m = 25
+gain_dbi = 3
+[module.scatter]
+count = 24
+radius_m = 6000
+min_radius_m = 300
+height_agl_m = 1.5
+[module.coverage]
+radius_m = 7000
+rows = 21
+cols = 21
+rx_height_agl_m = 1.5
+
+[[module]]
+kind = "hf-link"
+name = "hf"
+frequencies_hz = [3.6e6, 7.1e6, 14.2e6, 21.3e6]
+tx_power_dbm = 50
+bandwidth_hz = 3000
+required_snr_db = 10
+environment = "residential"
+r12 = 100
+# 240 s of platform time x 360 = 24 h of model time.
+time_scale = 360
+update_s = 600
+[module.tx]
+name = "Toronto"
+lat = 43.65
+lon = -79.38
+[module.rx]
+name = "Vancouver"
+lat = 49.28
+lon = -123.12
+[module.coverage]
+frequency_hz = 14.2e6
+span_lat_deg = 25
+span_lon_deg = 50
+rows = 15
+cols = 29
+update_s = 900
+
+[[module]]
+kind = "gnss"
+name = "gnss"
+mask_deg = 5
+update_s = 1
+[[module.receivers]]
+name = "Ajax receiver"
+lat = 43.8509
+lon = -79.0204
+# Interference is a received power number in the model. Nothing is generated.
+[[module.interference]]
+start_s = 90
+end_s = 120
+received_power_dbm = -93
+kind = "wideband_noise"
+bandwidth_hz = 2e6
+[[module.interference]]
+start_s = 120
+end_s = 150
+received_power_dbm = -85
+kind = "wideband_noise"
+bandwidth_hz = 2e6
+
+[[module]]
+kind = "satcom"
+name = "blocksat"
+system = "blockstream"
+beam = "G18"
+dish_diameter_m = 0.60
+lnb_noise_figure_db = 0.7
+block_bytes = 1.5e6
+[module.site]
+name = "Ajax"
+lat = 43.8509
+lon = -79.0204
+alt_m = 90
+[[module.rain_events]]
+start_s = 60
+end_s = 100
+rate_mm_h = 12
+[[module.rain_events]]
+start_s = 100
+end_s = 150
+rate_mm_h = 60
+
+[[module]]
+kind = "deep-space"
+name = "deep"
+remote = "mars"
+# 1 s of platform time = 1 h of model time: the run covers ten model days.
+time_scale = 3600
+
+# The headline comparison: the same 100 kB over a 4-minute one-way delay, as real TCP
+# and as bundles. 240 s of platform time x 60 = 4 h of model time.
+[[module]]
+kind = "net-transfer"
+name = "mars-net"
+protocol = "both"
+preset = "mars"
+time_scale = 60
+from_entity = "deep/earth"
+to_entity = "deep/mars"
+[module.outage]
+start_s = 0
+end_s = 1200
+
+[[module]]
+kind = "net-transfer"
+name = "geo-net"
+protocol = "tcp"
+preset = "geo"
+time_scale = 0.1

@@ -1,0 +1,53 @@
+# Real terrain around Ajax, Ontario, with three planning profiles.
+#
+# Terrain sources are tried in this order: the tile cache (`<cache dir>/terrarium`, when
+# the simulator is started with a cache directory and the tiles have been fetched), the
+# two fixture tiles built into the program (Ajax area only), then synthetic hills. The
+# "Terrain source" panel says which one is answering and how much of the box is real.
+# Nothing is downloaded during a run. To fetch more terrain beforehand:
+#   cargo run -p terrain --features fetch --bin terrain-fetch -- \
+#     --bbox 43.7,-79.3,44.0,-78.8 --zoom 12 --out ~/sim-cache/terrarium
+
+[sim]
+id = "world-terrain"
+title = "Real terrain and path planning, Ajax"
+description = "Terrain elevation around Ajax and Durham Region from cached elevation tiles, with line-of-sight and Fresnel-zone checks for three planned radio paths. Terrain only: buildings and trees are not modelled."
+duration_s = 60
+dt_ms = 1000
+frame_ms = 1000
+seed = 7
+start_utc = "2027-01-15T14:00:00Z"
+origin = { lat = 43.865, lon = -79.03, zoom = 11.5 }
+speed = 1.0
+
+[[module]]
+kind = "terrain"
+name = "terrain"
+# terrarium_dir = "/path/to/sim-cache/terrarium"   # default: <cache dir>/terrarium
+fallback = "synthetic"            # only where no real data exists; labelled as not real
+rows = 120
+cols = 120
+box = { south = 43.78, west = -79.10, north = 43.95, east = -78.93 }
+
+# End points are approximate positions of real places, good to a few hundred metres.
+
+[[module.profile]]
+id = "lake-greenwood"
+label = "Ajax waterfront to Greenwood, 915 MHz"
+freq_hz = 915e6
+from = { lat = 43.8170, lon = -79.0260, label = "Ajax waterfront", height_m = 10 }
+to = { lat = 43.9270, lon = -79.0610, label = "Greenwood", height_m = 10 }
+
+[[module.profile]]
+id = "townhall-go"
+label = "Ajax Town Hall to Ajax GO station, 2.4 GHz"
+freq_hz = 2.44e9
+from = { lat = 43.8508, lon = -79.0204, label = "Ajax Town Hall", height_m = 15 }
+to = { lat = 43.8480, lon = -79.0415, label = "Ajax GO station", height_m = 5 }
+
+[[module.profile]]
+id = "pickering-audley"
+label = "Pickering lakeshore to Audley, 5.8 GHz"
+freq_hz = 5.8e9
+from = { lat = 43.8125, lon = -79.0850, label = "Pickering lakeshore", height_m = 20 }
+to = { lat = 43.9020, lon = -79.0000, label = "Audley (north Ajax)", height_m = 20 }

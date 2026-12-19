@@ -1,0 +1,32 @@
+[package]
+name = "vehicle"
+description = "Vehicle motion for the simulation platform from interchangeable sources: deterministic kinematic mover, point-mass multirotor, and a read-only MAVLink adapter for PX4 SIH / ArduPilot SITL."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+default = []
+# Read-only MAVLink adapter (PX4 SITL/SIH, ArduPilot SITL). Off by default so the
+# default build stays light and fully deterministic.
+mavlink = ["dep:mavlink"]
+
+[dependencies]
+serde = { version = "1", features = ["derive", "std"] }
+thiserror = { version = "2", default-features = false }
+# Pure-Rust libm so sin/cos/atan2/exp give the same bits on every platform.
+libm = "0.2"
+# 0.19.x is the newest line that builds on the workspace MSRV (1.85); 0.20+ need 1.88.
+# Only the parser and the generated message types are used: no transports, no async.
+mavlink = { version = "0.19.1", default-features = false, features = ["std", "dialect-development"], optional = true }
+
+[dev-dependencies]
+serde_json = "1"
+
+[lints]
+workspace = true

@@ -1,0 +1,13 @@
+version = 4
+
+[[package]]
+name = "node-esp32"
+version = "0.1.0"
+dependencies = [
+ "codec2",
+]
+
+[[package]]
+name = "codec2"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"

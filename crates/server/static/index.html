@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RF awareness: live events</title>
+<script src="/app.js" defer></script>
+</head>
+<body>
+<h1>RF awareness: live events</h1>
+<p>Placeholder page (no build step). The real dashboard is served from <code>web/dist</code> when present.</p>
+<form id="auth">
+  <label>API token <input id="token" type="password" autocomplete="off" required></label>
+  <button type="submit">Connect</button>
+  <span id="status">disconnected</span>
+</form>
+<h2>Alerts</h2>
+<ul id="alerts"></ul>
+<h2>Events (newest first)</h2>
+<ul id="events"></ul>
+</body>
+</html>

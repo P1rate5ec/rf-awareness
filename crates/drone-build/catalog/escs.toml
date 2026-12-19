@@ -1,0 +1,57 @@
+# Electronic speed controllers.
+
+[[item]]
+id = "tekko32_f4_45a"
+name = "Holybro Tekko32 F4 45A"
+price_cad_est = 40.0
+source = "https://docs.holybro.com/drone-development-kit/x650-development-kit/overview"
+as_of = "2026-12-18"
+verified = false
+note = "Checked today: the X650 kit lists Tekko32 F4 45A ESCs. Estimates: mass and cell range."
+mass_g = 12.0
+max_current_a = 45.0
+min_cells = 4
+max_cells = 6
+motors_served = 1
+
+[[item]]
+id = "blheli_s_20a"
+name = "BLHeli_S 20A (X500 V2 kit ESC)"
+price_cad_est = 18.0
+source = "https://docs.holybro.com/drone-development-kit/px4-development-kit-x500v2"
+as_of = "2026-12-18"
+verified = false
+note = "Checked today: the kit lists BLHeli_S 20 A ESCs, compatible with 4S. Estimates: mass and lowest cell count."
+mass_g = 8.0
+max_current_a = 20.0
+min_cells = 2
+max_cells = 4
+motors_served = 1
+
+[[item]]
+id = "generic_4in1_50a_6s"
+name = "Generic 4-in-1 ESC, 50 A per output, 6S"
+price_cad_est = 130.0
+source = "Representative values for the class; not a specific product."
+as_of = "2026-12-18"
+verified = false
+note = "All values are estimates."
+mass_g = 28.0
+max_current_a = 50.0
+min_cells = 3
+max_cells = 6
+motors_served = 4
+
+[[item]]
+id = "generic_60a_8s"
+name = "Generic 60 A ESC, 4S to 8S"
+price_cad_est = 70.0
+source = "Representative values for the class; not a specific product."
+as_of = "2026-12-18"
+verified = false
+note = "All values are estimates."
+mass_g = 55.0
+max_current_a = 60.0
+min_cells = 4
+max_cells = 8
+motors_served = 1

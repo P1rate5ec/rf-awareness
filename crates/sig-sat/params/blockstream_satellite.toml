@@ -1,0 +1,81 @@
+# Blockstream Satellite: receive-side system parameters.
+# Read on 2026-12-18 from the Blockstream/satellite repository (master branch):
+#   doc/frequency.md            beams, bands, polarisations, downlink frequencies
+#   blocksatcli/defs.py         symbol rate (1 000 000 baud on every beam), roll-off 0.2,
+#                               pilots on, normal FECFRAME, satellite list, dish list
+#   blocksatcli/sdr.py          default MODCOD "qpsk3/5"
+#   doc/antenna-pointing.md     "SNR level should be at least 2.23 dB ... we recommend
+#                               trying to reach an SNR of 8 dB or higher in clear sky"
+#   doc/bitcoin.md              "you should see a bitrate around 1.09 Mbps"
+name = "Blockstream Satellite"
+source = "https://github.com/Blockstream/satellite (doc/frequency.md, doc/antenna-pointing.md, doc/bitcoin.md, blocksatcli/defs.py, blocksatcli/sdr.py), read via raw.githubusercontent.com"
+as_of = "2026-12-18"
+standard = "DVB-S2 (ETSI EN 302 307-1)"
+symbol_rate_baud = 1000000.0
+rolloff = 0.2
+pilots = true
+fecframe = "normal"
+modcod = "QPSK 3/5"
+min_snr_db = 2.23
+recommended_snr_db = 8.0
+stated_bit_rate_bps = 1090000.0
+# Dish options offered by blocksatcli (defs.py `antennas`): 45 cm is the smallest.
+dish_sizes_m = [0.45, 0.60, 0.76, 0.90, 1.2, 1.5, 1.8, 2.4]
+unverified = [
+  "beams.orbital_lon_deg (not stated in the files read; public operator data for Galaxy 18, Telstar 11N, Telstar 18 VANTAGE)",
+  "beams.assumed_carrier_eirp_dbm (the operator does not publish the carrier EIRP; this is our assumption, see MODELS.md)",
+  "beams.region (wording is ours; frequency.md says Ku high band is used in North America, Ku low band in Africa, Europe and Asia, C band in Asia-Pacific)",
+  "modcod (default of the SDR receiver tool; the documentation's 2.23 dB minimum SNR equals the QPSK 3/5 threshold, which supports it; other streams/MODCODs may exist)",
+  "which dish size is recommended per region (only the list of options was read)",
+]
+notes = "Data layer: Bitcoin blocks and transactions as UDP multicast (MPE over DVB-S2) from Bitcoin Satellite, a Bitcoin Core fork using FIBRE with forward error correction. Described only; not reimplemented."
+
+[[beams]]
+satellite = "Galaxy 18"
+alias = "G18"
+region = "North America"
+band = "Ku high"
+polarization = "H"
+downlink_freq_hz = 12035.1e6
+orbital_lon_deg = -123.0
+assumed_carrier_eirp_dbm = 64.0
+
+[[beams]]
+satellite = "Telstar 11N Africa"
+alias = "T11N AFR"
+region = "Africa"
+band = "Ku low"
+polarization = "H"
+downlink_freq_hz = 11470.3e6
+orbital_lon_deg = -37.55
+assumed_carrier_eirp_dbm = 64.0
+
+[[beams]]
+satellite = "Telstar 11N Europe"
+alias = "T11N EU"
+region = "Europe"
+band = "Ku low"
+polarization = "V"
+downlink_freq_hz = 11494.51e6
+orbital_lon_deg = -37.55
+assumed_carrier_eirp_dbm = 64.0
+
+[[beams]]
+satellite = "Telstar 18V Ku Band"
+alias = "T18V Ku"
+region = "Asia-Pacific (Ku)"
+band = "Ku low"
+polarization = "H"
+downlink_freq_hz = 11507.9e6
+orbital_lon_deg = 138.0
+assumed_carrier_eirp_dbm = 64.0
+
+[[beams]]
+satellite = "Telstar 18V C Band"
+alias = "T18V C"
+region = "Asia-Pacific (C)"
+band = "C"
+polarization = "V"
+downlink_freq_hz = 4140.0e6
+orbital_lon_deg = 138.0
+assumed_carrier_eirp_dbm = 56.0

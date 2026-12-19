@@ -1,0 +1,21 @@
+[package]
+name = "sig-gnss"
+description = "GNSS receiver-side models: nominal constellation geometry, visibility, DOP, C/N0 and the measured effect of interference on C/N0. Simulated only."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive", "std"] }
+thiserror = { workspace = true }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+serde_json = "1"

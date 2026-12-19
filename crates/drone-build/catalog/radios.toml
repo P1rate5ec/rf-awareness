@@ -1,0 +1,130 @@
+# Radios carried on the vehicle. tx_power_dbm is the vehicle unit, ground_tx_power_dbm
+# its partner on the ground (leave out for a one-way downlink). Each mode has the
+# receiver sensitivity at that rate. Receiver-side link budget only.
+
+[[item]]
+id = "elrs_900_rx"
+name = "ExpressLRS 900 MHz receiver (1 W ground module)"
+price_cad_est = 45.0
+source = "Sensitivity per packet rate as published by the ExpressLRS project, entered from memory; not checked today."
+as_of = "2026-12-18"
+verified = false
+note = "All values are estimates. Ground module at 1 W, receiver telemetry at 50 mW."
+mass_g = 4.0
+power_w = 0.5
+role = "control"
+band = "ism900"
+scheme = "fhss"
+freq_hz = 915.0e6
+tx_power_dbm = 17.0
+ground_tx_power_dbm = 30.0
+modes = [
+  { name = "50hz", sensitivity_dbm = -120.0, bitrate_bps = 2000.0 },
+  { name = "25hz", sensitivity_dbm = -123.0, bitrate_bps = 1000.0 },
+  { name = "100hz", sensitivity_dbm = -117.0, bitrate_bps = 4000.0 },
+  { name = "200hz", sensitivity_dbm = -112.0, bitrate_bps = 8000.0 },
+]
+
+[[item]]
+id = "elrs_2g4_rx"
+name = "ExpressLRS 2.4 GHz receiver (250 mW ground module)"
+price_cad_est = 35.0
+source = "Sensitivity per packet rate as published by the ExpressLRS project, entered from memory; not checked today."
+as_of = "2026-12-18"
+verified = false
+note = "All values are estimates. Ground module at 250 mW, receiver telemetry at 100 mW."
+mass_g = 3.0
+power_w = 0.5
+role = "control"
+band = "ism2400"
+scheme = "fhss"
+freq_hz = 2440.0e6
+tx_power_dbm = 20.0
+ground_tx_power_dbm = 24.0
+modes = [
+  { name = "150hz", sensitivity_dbm = -112.0, bitrate_bps = 6000.0 },
+  { name = "50hz", sensitivity_dbm = -115.0, bitrate_bps = 2000.0 },
+  { name = "250hz", sensitivity_dbm = -108.0, bitrate_bps = 10000.0 },
+  { name = "500hz", sensitivity_dbm = -105.0, bitrate_bps = 20000.0 },
+]
+
+[[item]]
+id = "sik_915_100mw"
+name = "SiK telemetry radio, 915 MHz, 100 mW"
+price_cad_est = 80.0
+source = "Representative values for SiK radios; not checked against a datasheet today."
+as_of = "2026-12-18"
+verified = false
+note = "All values are estimates."
+mass_g = 25.0
+power_w = 0.8
+role = "telemetry"
+band = "ism900"
+scheme = "fhss"
+freq_hz = 915.0e6
+tx_power_dbm = 20.0
+ground_tx_power_dbm = 20.0
+modes = [
+  { name = "64kbps", sensitivity_dbm = -105.0, bitrate_bps = 64000.0 },
+  { name = "2kbps", sensitivity_dbm = -117.0, bitrate_bps = 2000.0 },
+]
+
+[[item]]
+id = "analog_vtx_5g8_200mw"
+name = "Analog 5.8 GHz video transmitter, 200 mW"
+price_cad_est = 50.0
+source = "Representative values for analog FM video; not a specific product."
+as_of = "2026-12-18"
+verified = false
+note = "All values are estimates. One-way downlink."
+mass_g = 10.0
+power_w = 2.5
+role = "video"
+band = "ism5800"
+scheme = "analog"
+freq_hz = 5800.0e6
+tx_power_dbm = 23.0
+modes = [
+  { name = "analog_fm", sensitivity_dbm = -85.0 },
+]
+
+[[item]]
+id = "digital_video_5g8"
+name = "Digital 5.8 GHz video link, 25 dBm"
+price_cad_est = 350.0
+source = "Representative values for OFDM video links; not a specific product."
+as_of = "2026-12-18"
+verified = false
+note = "All values are estimates."
+mass_g = 30.0
+power_w = 6.0
+role = "video"
+band = "ism5800"
+scheme = "dts"
+freq_hz = 5800.0e6
+tx_power_dbm = 25.0
+ground_tx_power_dbm = 25.0
+modes = [
+  { name = "low_rate", sensitivity_dbm = -92.0, bitrate_bps = 4.0e6 },
+  { name = "high_rate", sensitivity_dbm = -80.0, bitrate_bps = 25.0e6 },
+]
+
+[[item]]
+id = "lte_cat4_modem"
+name = "LTE Cat 4 modem (USB or M.2)"
+price_cad_est = 120.0
+source = "Representative values: 23 dBm user-equipment power class 3 and typical reference sensitivities; not a specific product. The frequency is an example only."
+as_of = "2026-12-18"
+verified = false
+note = "All values are estimates. Which cellular bands may be used from an aircraft in Canada is set by ISED; the example frequency is not a statement that this band is allowed."
+mass_g = 35.0
+power_w = 2.5
+role = "cellular"
+band = "cellular"
+scheme = "cellular"
+freq_hz = 1900.0e6
+tx_power_dbm = 23.0
+ground_tx_power_dbm = 43.0
+modes = [
+  { name = "cell_edge_10mhz", sensitivity_dbm = -97.0, ground_sensitivity_dbm = -101.5 },
+]

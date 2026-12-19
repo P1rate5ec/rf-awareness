@@ -1,0 +1,19 @@
+[package]
+name = "dsp"
+description = "Receive-only SDR spectrum pipeline: windowed FFT, Welch PSD, waterfall, noise floor, CFAR, burst segmentation, hop-pattern estimation."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+rfn-types = { workspace = true, features = ["std"] }
+rustfft = "6.4"
+num-complex = "0.4"
+
+[dev-dependencies]
+proptest = "1"
+
+[lints]
+workspace = true

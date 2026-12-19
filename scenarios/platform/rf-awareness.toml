@@ -1,0 +1,44 @@
+# RF awareness on the simulation platform: the 15-minute link-health demo over the
+# Ajax demo site (public point near 43.85, -79.03).
+#
+# The module runs the product end to end: simulated friendly and unknown drones,
+# simulated receive-only sensor nodes, signed envelopes, fusion, alerts, link health
+# and the link-health report. Timeline (from ../link-health-demo.toml), one problem at
+# a time with quiet periods between:
+#
+#     0 -  60 s  quiet
+#    60 - 120 s  co-channel Wi-Fi-like traffic on f1's video channel
+#   180 - 240 s  wideband noise source across 2.4 GHz (both control links)
+#   250 - 520 s  an unknown drone without Remote ID crosses the site (900 MHz)
+#   300 - 360 s  narrowband source inside f2's video channel
+#   420 - 480 s  swept source across the 5.8 GHz video channels
+#   540 - 600 s  pulsed source in 2.4 GHz (both control links)
+#   660 - 720 s  GNSS L1 interference period
+#   780 - 850 s  plain antenna fault on f1 (no interference source involved)
+#
+# Simulation only: nothing is radiated. Every interference source is a number in the
+# model (R4, R11). All operator data in the scenario is fictitious and is never shown.
+
+[sim]
+id = "rf-awareness"
+title = "RF awareness: link-health demo (Ajax)"
+description = "Two friendly survey drones, one unknown drone, four receive-only sensor nodes and a timeline of software-only interference. Signed envelopes, fusion, alerts, link-health scoring with a likely cause, and the report."
+duration_s = 900
+dt_ms = 100
+frame_ms = 1000
+seed = 2027
+start_utc = "2027-01-15T14:00:00Z"
+origin = { lat = 43.85, lon = -79.03, zoom = 15.0 }
+speed = 10.0
+
+[[module]]
+kind = "rf-awareness"
+name = "rf"
+# rfn-sim scenario, relative to this file.
+scenario = "../link-health-demo.toml"
+# "log-distance" keeps rfn-sim's own site model. With a terrain module listed before
+# this one, "terrain" (P.526 diffraction) or "itm" (Longley-Rice) use its elevation.
+propagation = "log-distance"
+# Demonstration faults on the bus, off by default: tamper_every = 200 corrupts one
+# envelope in 200 so the verifier visibly rejects it.
+tamper_every = 0

@@ -1,0 +1,32 @@
+[package]
+name = "xtask"
+description = "Repository automation: `cargo xtask compliance` enforces design rules R1, R3, R4, R8 and R9."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "xtask"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+globset = "0.4"
+object = { version = "0.41", default-features = false, features = ["read", "std"] }
+proc-macro2 = { version = "1", features = ["span-locations"] }
+quote = "1"
+regex = "1"
+rustc-demangle = "0.1"
+serde = { version = "1", features = ["derive"] }
+syn = { version = "2", features = ["full", "visit", "printing", "parsing"] }
+toml = "1"
+walkdir = "2"
+
+[dev-dependencies]
+object = { version = "0.41", default-features = false, features = ["read", "std", "write"] }
+tempfile = "3"
+
+[lints]
+workspace = true

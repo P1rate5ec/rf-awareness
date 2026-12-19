@@ -1,0 +1,53 @@
+# Propellers. Leave ct_static / cp_static out to use the pitch-ratio formula in MODELS.md.
+# To use your own measurements, fit them with drone_build::import::fit_static_coefficients
+# and write the two coefficients here.
+
+[[item]]
+id = "gemfan_1555_cf"
+name = "Gemfan 1555 carbon (15 x 5.5 in)"
+price_cad_est = 35.0
+source = "https://docs.holybro.com/drone-development-kit/x650-development-kit/overview"
+as_of = "2026-12-18"
+verified = false
+note = "Checked today: the X650 kit lists Gemfan 1555 carbon propellers. Estimates: mass; coefficients come from the formula."
+mass_g = 28.0
+diameter_in = 15.0
+pitch_in = 5.5
+
+[[item]]
+id = "generic_1654_cf"
+name = "Generic carbon 16 x 5.4 in"
+price_cad_est = 45.0
+source = "Representative values for the class; not a specific product."
+as_of = "2026-12-18"
+verified = false
+note = "All values are estimates; coefficients come from the formula."
+mass_g = 32.0
+diameter_in = 16.0
+pitch_in = 5.4
+
+[[item]]
+id = "generic_1758_cf"
+name = "Generic carbon 17 x 5.8 in"
+price_cad_est = 55.0
+source = "Representative values for the class; not a specific product."
+as_of = "2026-12-18"
+verified = false
+note = "All values are estimates; coefficients come from the formula."
+mass_g = 38.0
+diameter_in = 17.0
+pitch_in = 5.8
+
+[[item]]
+id = "plastic_1045"
+name = "Plastic 10 x 4.5 in (X500 V2 kit propeller)"
+price_cad_est = 5.0
+source = "https://docs.holybro.com/drone-development-kit/px4-development-kit-x500v2"
+as_of = "2026-12-18"
+verified = false
+note = "Checked today: the kit lists 1045 propellers. Estimates: mass and both coefficients (set by hand for a flexible plastic propeller, figure of merit about 0.60)."
+mass_g = 10.0
+diameter_in = 10.0
+pitch_in = 4.5
+ct_static = 0.105
+cp_static = 0.045

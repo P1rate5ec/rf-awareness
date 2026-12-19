@@ -1,0 +1,27 @@
+# RF awareness on the simulation platform: the control case.
+#
+# No interference source at all (from ../link-range-only.toml). r1 flies about 3 km
+# out and back, so its links fade with range and recover; r2 stays close and has an
+# antenna fault from 200 s to 260 s. Every degradation here has the true cause "range
+# or antenna", so any other likely cause in the report is a false attribution.
+#
+# Simulation only: nothing is radiated (R4, R11). Operator data in the scenario is
+# fictitious and is never shown.
+
+[sim]
+id = "rf-range-only"
+title = "RF awareness: range and antenna only (control case)"
+description = "Control case for link health: two friendly drones, no interference source. One flies out of range and back, one has an antenna fault. The likely cause should be range or antenna every time."
+duration_s = 600
+dt_ms = 100
+frame_ms = 1000
+seed = 77
+start_utc = "2027-01-15T14:00:00Z"
+origin = { lat = 43.86, lon = -79.02, zoom = 13.0 }
+speed = 10.0
+
+[[module]]
+kind = "rf-awareness"
+name = "rf"
+scenario = "../link-range-only.toml"
+propagation = "log-distance"

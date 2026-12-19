@@ -1,0 +1,23 @@
+[package]
+name = "sig-sat"
+description = "Satellite broadcast link models: GEO/LEO geometry, link budget, ITU-R P.838/P.618 rain fade, DVB-S2 thresholds, dated system parameter files. Simulated only."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive", "std"] }
+thiserror = { workspace = true }
+sgp4 = "2.4"
+toml = "1"
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+serde_json = "1"

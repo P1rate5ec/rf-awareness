@@ -1,0 +1,33 @@
+[package]
+name = "rfn-sim"
+description = "Scenario simulator and zero-hardware harness: simulated RF awareness nodes emitting rfn-types events."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "rfn-sim"
+path = "src/main.rs"
+
+[dependencies]
+rfn-types = { workspace = true, features = ["std"] }
+heapless = { workspace = true }
+serde = { version = "1", features = ["derive", "std"] }
+serde_json = "1"
+toml = "1"
+thiserror = { workspace = true }
+anyhow = { workspace = true }
+sha2 = "0.11"
+clap = { version = "4", features = ["derive"] }
+tokio = { workspace = true }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+postcard = { workspace = true }

@@ -1,0 +1,83 @@
+# cargo-deny configuration: `cargo deny check licenses bans sources advisories`.
+# See docs/design-rules.md. The [bans] deny list mirrors compliance/banned-crates.toml
+# (an xtask unit test fails if they drift apart).
+
+[graph]
+all-features = false
+no-default-features = false
+
+[output]
+feature-depth = 1
+
+[advisories]
+version = 2
+yanked = "warn"
+ignore = []
+
+[licenses]
+version = 2
+# Permissive licences only. Anything not listed (GPL, LGPL, AGPL, SSPL, BUSL, ...) is
+# denied. MPL-2.0 is file-level copyleft and accepted for unmodified dependencies.
+allow = [
+  "MIT",
+  "MIT-0",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "Zlib",
+  "0BSD",
+  "BSL-1.0",
+  "CC0-1.0",
+  "Unlicense",
+  "Unicode-3.0",
+  "Unicode-DFS-2016",
+  "CDLA-Permissive-2.0",
+  "OpenSSL",
+  "MPL-2.0",
+]
+confidence-threshold = 0.9
+# The allow list anticipates dependencies other crates will add.
+unused-allowed-license = "allow"
+exceptions = []
+
+[licenses.private]
+# Our own crates are `publish = false` and AGPL-3.0-only.
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+highlight = "all"
+deny = [
+  { crate = "mcudeck", reason = "R8: new, unvetted dev tool (github.com/AryaKhaslana/mcudeck); dev machines only, built from a pinned, reviewed commit; never a product dependency." },
+  { crate = "codec2", reason = "R1: Codec2 speech codec (FreeDV, M17 digital voice); decoding it recovers third-party voice." },
+  { crate = "codec2-sys", reason = "R1: bindings to the Codec2 speech codec." },
+  { crate = "m17codec2", reason = "R1: M17 digital radio Codec2 voice stream adapters." },
+  { crate = "m17core", reason = "R1: M17 digital radio modem/TNC; demodulates third-party voice and data frames." },
+  { crate = "m17app", reason = "R1/R4: M17 digital radio application layer with sound-card audio and serial PTT keying." },
+  { crate = "blip25-vocoder", reason = "R1: P25 IMBE/AMBE+2 vocoder; decodes public-safety radio voice." },
+  { crate = "blip25-codec", reason = "R1: P25 IMBE/AMBE+2 codec engine." },
+  { crate = "blip25-mbe", reason = "R1: P25 MBE vocoder." },
+  { crate = "rmbe", reason = "R1: AMBE+2 voice codec (P25 Phase II)." },
+  { crate = "sdr-p25", reason = "R1: P25 protocol stack including IMBE/AMBE+2 vocoders." },
+  { crate = "sdr-stream", reason = "R1: P25/DMR call recording container; storing calls is content, not metadata." },
+  { crate = "dmr-bridge-discord", reason = "R1: relays DMR voice to Discord." },
+  { crate = "demod_fm", reason = "R1: FM audio demodulator; PTT/LMR analog voice content." },
+  { crate = "fmradio", reason = "R1: FM audio demodulator and RDS decoder." },
+  { crate = "monas-demod", reason = "R1: AM/FM/CTCSS demodulation for a scanner application." },
+  { crate = "wpawolf", reason = "R1: WPA handshake/PMKID capture for key cracking; precursor to 802.11 payload decryption." },
+  { crate = "openipc-core", reason = "R1: parses OpenIPC FPV video RTP payloads; drone video is third-party content." },
+  { crate = "seify", reason = "R4: multi-SDR API with transmit streamers (SoapySDR, HackRF, USRP, Pluto); bypasses the rx-only sdr-source wrapper." },
+  { crate = "futuresdr", reason = "R4/R1: SDR runtime with transmit sinks (via seify) and protocol decoders; bypasses sdr-source." },
+  { crate = "rustradio", reason = "R4/R1: SDR flow-graph library with sink blocks for SoapySDR/UHD and FM audio demodulation; bypasses sdr-source." },
+  { crate = "sdr-net", reason = "R4: network server exposing HackRF/USRP devices to remote clients; device control outside sdr-source." },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

@@ -1,0 +1,32 @@
+[package]
+name = "bus"
+description = "Zenoh transport for RF awareness: key expressions, mTLS/ACL config, private CA, publisher with SQLite offline queue, subscriber and acker."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+rfn-types = { path = "../rfn-types", features = ["std"] }
+rfn-envelope = { path = "../rfn-envelope", features = ["std"] }
+# Pinned minor version (plan 4.4). TCP + TLS links only; QUIC can be enabled later.
+zenoh = { version = "~1.10.2", default-features = false, features = ["transport_tcp", "transport_tls"] }
+tokio.workspace = true
+tracing.workspace = true
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+postcard = { workspace = true, features = ["use-std"] }
+# 0.43 -> libsqlite3-sys 0.40, inside sqlx 0.9 range (<0.41) so store (sqlx) can share one sqlite3 link.
+rusqlite = { version = "0.43", features = ["bundled"] }
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem", "ring", "x509-parser"] }
+time = "0.3"
+
+[dev-dependencies]
+tempfile = "3"
+x509-parser = { version = "0.18", features = ["verify"] }
+heapless.workspace = true
+
+[lints]
+workspace = true

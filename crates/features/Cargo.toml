@@ -1,0 +1,19 @@
+[package]
+name = "features"
+description = "Per-burst feature vectors, normalised spectrogram tiles, a rule-based baseline classifier and rfn_types::Detection builder."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+dsp = { path = "../dsp" }
+rfn-types = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+proptest = "1"
+postcard = { workspace = true }
+
+[lints]
+workspace = true

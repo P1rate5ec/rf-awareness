@@ -1,0 +1,46 @@
+# R4 (never transmit): SDR transmit APIs.
+#
+# Source check: identifiers below (exact, or followed by `_`, e.g. `tx_stream_args`) fail
+# anywhere in `scan` except paths in an [[allow]] entry. Comments and strings do not count.
+# Binary check (`cargo xtask compliance --binary target/release/hub-daemon`): any symbol
+# containing one of `symbols` (after Rust demangling) fails.
+#
+# The allow-list is empty on purpose: sdr-source wraps receive streams only. An entry
+# needs an ADR and a reviewer, and must not be in a field build.
+
+scan = ["crates/**/*.rs", "firmware/**/*.rs"]
+exclude = ["crates/xtask/fixtures/**"]
+
+identifiers = [
+  "tx_stream",       # soapysdr::Device::tx_stream / tx_stream_args
+  "TxStream",        # soapysdr::TxStream
+  "activate_tx",     # transmit activation helpers
+  "write_stream",    # SoapySDR writeStream bindings
+  "transmit",        # generic transmit / transmit_* functions
+  "start_tx",        # hackrf_start_tx-style bindings
+  "tx_streamer",     # seify / UHD-style transmit streamers
+]
+
+symbols = [
+  "tx_stream",
+  "TxStream",
+  "tx_streamer",
+  "activate_tx",
+  "SoapySDRDevice_writeStream",
+  "hackrf_start_tx",
+  "hackrf_set_txvga_gain",
+  "bladerf_sync_tx",
+  "uhd_usrp_get_tx_stream",
+  "uhd_tx_streamer_send",
+]
+
+# [[allow]]
+# path = "crates/example/src/file.rs"
+# reason = "..."
+
+# ADR 0003: smoltcp's `phy::Device` trait requires a method with this name. The
+# implementation only appends packets to an in-memory queue of the network simulator.
+# No radio or SDR API is reachable from this crate. Needs the founder's review.
+[[allow]]
+path = "crates/netsim/src/phy.rs"
+reason = "smoltcp phy::Device trait method; in-memory simulated link only (ADR 0003)"

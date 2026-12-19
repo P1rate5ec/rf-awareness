@@ -1,0 +1,47 @@
+# rfn-server example configuration. This file holds bearer tokens: chmod 600 it.
+# Replace every token below before use (they are public examples).
+
+bind = "127.0.0.1:8080"
+db_path = "rfn.sqlite"
+# Built dashboard; if missing, a built-in placeholder page is served.
+static_dir = "web/dist"
+retention_interval_s = 3600
+
+# Retention in days (plan R5). Audit log rows are never deleted.
+[retention]
+events_days = 30
+detections_days = 30
+rid_observations_days = 30
+personal_info_days = 7
+alerts_days = 90
+
+# Roles: viewer < operator < investigator, admin.
+# viewer: redacted live view. operator: full non-personal data.
+# investigator: may also read personal info (every read audited, reason required).
+# admin: may verify the audit chain. Admin does not read personal info.
+[[tokens]]
+name = "wall-display"
+token = "example-viewer-token-change-me"
+role = "viewer"
+
+[[tokens]]
+name = "duty-operator"
+token = "example-operator-token-change-me"
+role = "operator"
+
+[[tokens]]
+name = "investigator-1"
+token = "example-investigator-token-change-me"
+role = "investigator"
+
+[[tokens]]
+name = "admin"
+token = "example-admin-token-change-me"
+role = "admin"
+
+[[nodes]]
+id = "000102030405060708090a0b0c0d0e0f"
+name = "sim-node-1"
+public_key = "0000000000000000000000000000000000000000000000000000000000000000"
+lat_e7 = 438500000
+lon_e7 = -790200000
