@@ -43,7 +43,7 @@ unused-allowed-license = "allow"
 exceptions = []
 
 [licenses.private]
-# Our own crates are `publish = false` and "Proprietary".
+# Our own crates are `publish = false` and Apache-2.0.
 ignore = true
 
 [bans]

@@ -85,5 +85,7 @@ cargo run -p rfn-sim -- demo            # simulated node fleet driving the serve
 
 ## Licence
 
-Proprietary. Third-party dependencies are limited to permissive licences
-(checked by `cargo deny`, see [deny.toml](deny.toml)).
+Apache License 2.0. See [LICENSE](LICENSE). The Longley-Rice port in `crates/itm` is
+derived from NTIA's public-domain reference code; see its `NOTICE`. The vendored map
+library in `web/vendor` is BSD-3-Clause. Third-party dependencies are limited to
+permissive licences (checked by `cargo deny`, see [deny.toml](deny.toml)).
