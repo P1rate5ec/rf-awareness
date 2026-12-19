@@ -1,0 +1,93 @@
+# Three vehicles over real Ajax terrain, plus a cold-weather build check.
+#
+# - d1: kinematic survey loop with a hand-entered battery and power curve.
+# - d2: point-mass flight of the reference drone build at +15 C, in wind.
+# - d3: the same reference build at -20 C: the cold pack holds less energy, so this one
+#   runs low first and makes a battery landing. The cold curve is an approximation
+#   (crates/drone-build/MODELS.md).
+# Terrain comes from the tile cache when there is one, else from the built-in fixture
+# tiles for the Ajax area, else synthetic hills (labelled as not real).
+
+[sim]
+id = "vehicles-demo"
+title = "Vehicles over real terrain, with a cold battery"
+description = "A kinematic survey loop, a point-mass flight and a reference-build drone at -20 C over Ajax terrain. Battery endurance follows from the parts chosen and the temperature; the cold-weather curve is an approximation."
+duration_s = 1260
+dt_ms = 100
+frame_ms = 1000
+seed = 11
+start_utc = "2027-01-15T14:00:00Z"
+origin = { lat = 43.848, lon = -79.035, zoom = 13.5 }
+speed = 20.0
+
+[[module]]
+kind = "terrain"
+name = "terrain"
+fallback = "synthetic"
+rows = 96
+cols = 96
+box = { south = 43.82, west = -79.08, north = 43.88, east = -78.99 }
+
+[[module]]
+kind = "vehicles"
+name = "vehicles"
+clearance_warn_m = 20.0
+low_battery_pct = [30.0, 15.0]
+land_at_pct = 5.0
+
+[[module.vehicle]]
+id = "d1"
+label = "Survey loop (kinematic)"
+backend = "kinematic"
+origin = { lat = 43.8500, lon = -79.0300 }      # altitude: terrain height there
+loop = true
+cruise_speed_mps = 10.0
+# Hand-entered energy model (placeholder numbers, not a measured airframe).
+battery = { capacity_wh = 130.0, voltage_full_v = 25.2, voltage_empty_v = 19.8 }
+power = { hover_w = 260.0, drag_w_per_mps3 = 0.05, climb_w_per_mps = 30.0 }
+waypoints = [
+  { east_m = 0.0, north_m = 0.0, up_m = 60.0 },
+  { east_m = 600.0, north_m = 0.0, up_m = 60.0, fly_through = true },
+  { east_m = 600.0, north_m = 400.0, up_m = 60.0, fly_through = true },
+  { east_m = 0.0, north_m = 400.0, up_m = 60.0, fly_through = true },
+]
+
+[[module.vehicle]]
+id = "d2"
+label = "Reference build, +15 C (point mass)"
+backend = "point-mass"
+build = "reference"
+temperature_c = 15.0
+origin = { lat = 43.8420, lon = -79.0450 }
+loop = true
+max_speed_mps = 9.0
+wind = { east_mps = 4.0, north_mps = -1.5, turbulence_sigma_mps = 1.0 }
+waypoints = [
+  { east_m = 0.0, north_m = 0.0, up_m = 50.0 },
+  { east_m = -500.0, north_m = 300.0, up_m = 70.0, hold_s = 10.0 },
+  { lat = 43.8470, lon = -79.0440, alt_m = 160.0 },
+]
+
+[[module.vehicle]]
+id = "d3"
+label = "Reference build, -20 C (kinematic)"
+backend = "kinematic"
+build = "reference"
+temperature_c = -20.0
+origin = { lat = 43.8560, lon = -79.0380 }
+loop = true
+cruise_speed_mps = 9.0
+waypoints = [
+  { east_m = 0.0, north_m = 0.0, up_m = 50.0 },
+  { east_m = 400.0, north_m = -300.0, up_m = 50.0, fly_through = true },
+  { east_m = 700.0, north_m = 100.0, up_m = 50.0, fly_through = true },
+  { east_m = 200.0, north_m = 300.0, up_m = 50.0, fly_through = true },
+]
+
+[[module]]
+kind = "build-check"
+name = "build-check"
+build = "reference"
+axis = "temperature_c"
+from = 20.0
+to = -30.0

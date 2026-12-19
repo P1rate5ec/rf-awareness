@@ -85,5 +85,9 @@ cargo run -p rfn-sim -- demo            # simulated node fleet driving the serve
 
 ## Licence
 
-Proprietary. Third-party dependencies are limited to permissive licences
-(checked by `cargo deny`, see [deny.toml](deny.toml)).
+GNU Affero General Public License, version 3 (AGPL-3.0-only). See [LICENSE](LICENSE).
+Anyone who distributes this software, or runs a modified version as a network service,
+must offer their source under the same licence. The Longley-Rice port in `crates/itm` is
+derived from NTIA's public-domain reference code; see its `NOTICE`. The vendored map
+library in `web/vendor` is BSD-3-Clause. Third-party dependencies are limited to
+permissive licences (checked by `cargo deny`, see [deny.toml](deny.toml)).

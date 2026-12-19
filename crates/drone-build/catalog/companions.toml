@@ -1,0 +1,25 @@
+# Companion computers.
+
+[[item]]
+id = "jetson_orin_nano_8gb"
+name = "NVIDIA Jetson Orin Nano 8GB with carrier board and heatsink"
+price_cad_est = 700.0
+source = "Representative values; not checked against the maker's datasheet today."
+as_of = "2026-12-18"
+verified = false
+note = "All values are estimates. Power is a typical flight load; the module can draw more under full load."
+mass_g = 176.0
+power_w = 10.0
+min_temp_c = -25.0
+
+[[item]]
+id = "raspberry_pi_5"
+name = "Raspberry Pi 5 (8 GB) with cooler"
+price_cad_est = 140.0
+source = "Representative values; not checked against the maker's datasheet today."
+as_of = "2026-12-18"
+verified = false
+note = "All values are estimates."
+mass_g = 60.0
+power_w = 6.0
+min_temp_c = 0.0

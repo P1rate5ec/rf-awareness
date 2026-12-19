@@ -1,0 +1,15 @@
+[package]
+name = "sim-services"
+description = "Types that simulation modules share through simkit::Shared: terrain, vehicle states."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+terrain = { path = "../terrain" }
+vehicle = { path = "../vehicle" }
+
+[lints]
+workspace = true

@@ -1,0 +1,48 @@
+[package]
+name = "sim"
+description = "Simulation platform binary: runs scenarios, serves the dashboard and its API, exports single-file replays."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "sim"
+path = "src/main.rs"
+
+[dependencies]
+simkit = { path = "../simkit" }
+mod-rf = { path = "../mod-rf", optional = true }
+mod-signals = { path = "../mod-signals", optional = true }
+mod-world = { path = "../mod-world", optional = true }
+drone-build = { path = "../drone-build" }
+axum = { version = "0.8", features = ["ws"] }
+tower-http = { version = "0.7", features = ["set-header"] }
+tokio.workspace = true
+serde = { version = "1", features = ["derive", "std"] }
+serde_json = "1"
+toml = "1"
+clap = { version = "4", features = ["derive"] }
+include_dir = "0.7"
+anyhow.workspace = true
+thiserror = { workspace = true, features = ["std"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+
+[features]
+# Every module crate is linked by default. `--no-default-features` builds the platform
+# with only the built-in `clock-demo` kind (useful while a module crate is broken).
+default = ["all-modules"]
+all-modules = ["dep:mod-rf", "dep:mod-signals", "dep:mod-world"]
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"
+tokio-tungstenite = "0.30"
+tempfile = "3"
+
+[lints]
+workspace = true

@@ -1,0 +1,35 @@
+# Flight controllers.
+
+[[item]]
+id = "pixhawk_6x"
+name = "Holybro Pixhawk 6X with standard baseboard"
+price_cad_est = 420.0
+source = "https://docs.holybro.com/autopilot/pixhawk-6x/technical-specification"
+as_of = "2026-12-18"
+verified = false
+note = "Checked today on the maker's page: module 23 g + standard baseboard 51 g; operating temperature -25 to 85 C. Estimate: power draw (not listed)."
+mass_g = 74.0
+power_w = 2.5
+min_temp_c = -25.0
+
+[[item]]
+id = "pixhawk_6c"
+name = "Holybro Pixhawk 6C"
+price_cad_est = 300.0
+source = "Representative values; not checked against the maker's page."
+as_of = "2026-12-18"
+verified = false
+note = "All values are estimates."
+mass_g = 60.0
+power_w = 2.0
+
+[[item]]
+id = "ark_v6x"
+name = "ARK Electronics ARKV6X with carrier"
+price_cad_est = 650.0
+source = "Named in the project's research file drone-plan/03-airframe-hardware.md as a non-Chinese drop-in; values not checked against the maker's page."
+as_of = "2026-12-18"
+verified = false
+note = "All values are estimates."
+mass_g = 60.0
+power_w = 2.5

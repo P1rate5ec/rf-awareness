@@ -1,0 +1,171 @@
+# Everything at once: real terrain, our RF awareness system on terrain-aware
+# propagation, vehicles flown from a drone build, and the space signals.
+# Composed from world-terrain, rf-awareness, vehicles-demo and signals-space.
+# Simulation only: nothing is radiated.
+
+[sim]
+id = "everything"
+title = "Everything: terrain, RF awareness, vehicles, space links"
+description = "All module families in one run over Ajax: real terrain, drones and receive-only sensor nodes with detection and link health on terrain-aware propagation, vehicles limited by a cold battery, a satellite broadcast link, the Earth to Mars link and TCP against bundles."
+duration_s = 900
+dt_ms = 100
+frame_ms = 1000
+seed = 2027
+start_utc = "2027-01-15T14:00:00Z"
+origin = { lat = 43.85, lon = -79.03, zoom = 14.0 }
+speed = 10.0
+
+[[module]]
+kind = "terrain"
+name = "terrain"
+# terrarium_dir = "/path/to/sim-cache/terrarium"   # default: <cache dir>/terrarium
+fallback = "synthetic"            # only where no real data exists; labelled as not real
+rows = 120
+cols = 120
+box = { south = 43.78, west = -79.10, north = 43.95, east = -78.93 }
+
+# End points are approximate positions of real places, good to a few hundred metres.
+
+[[module.profile]]
+id = "lake-greenwood"
+label = "Ajax waterfront to Greenwood, 915 MHz"
+freq_hz = 915e6
+from = { lat = 43.8170, lon = -79.0260, label = "Ajax waterfront", height_m = 10 }
+to = { lat = 43.9270, lon = -79.0610, label = "Greenwood", height_m = 10 }
+
+[[module.profile]]
+id = "townhall-go"
+label = "Ajax Town Hall to Ajax GO station, 2.4 GHz"
+freq_hz = 2.44e9
+from = { lat = 43.8508, lon = -79.0204, label = "Ajax Town Hall", height_m = 15 }
+to = { lat = 43.8480, lon = -79.0415, label = "Ajax GO station", height_m = 5 }
+
+[[module.profile]]
+id = "pickering-audley"
+label = "Pickering lakeshore to Audley, 5.8 GHz"
+freq_hz = 5.8e9
+from = { lat = 43.8125, lon = -79.0850, label = "Pickering lakeshore", height_m = 20 }
+to = { lat = 43.9020, lon = -79.0000, label = "Audley (north Ajax)", height_m = 20 }
+
+[[module]]
+kind = "rf-awareness"
+name = "rf"
+# rfn-sim scenario, relative to this file.
+scenario = "../link-health-demo.toml"
+# "log-distance" keeps rfn-sim's own site model. With a terrain module listed before
+# this one, "terrain" (P.526 diffraction) or "itm" (Longley-Rice) use its elevation.
+propagation = "terrain"
+# Demonstration faults on the bus, off by default: tamper_every = 200 corrupts one
+# envelope in 200 so the verifier visibly rejects it.
+tamper_every = 0
+
+[[module]]
+kind = "vehicles"
+name = "vehicles"
+clearance_warn_m = 20.0
+low_battery_pct = [30.0, 15.0]
+land_at_pct = 5.0
+
+[[module.vehicle]]
+id = "d1"
+label = "Survey loop (kinematic)"
+backend = "kinematic"
+origin = { lat = 43.8500, lon = -79.0300 }      # altitude: terrain height there
+loop = true
+cruise_speed_mps = 10.0
+# Hand-entered energy model (placeholder numbers, not a measured airframe).
+battery = { capacity_wh = 130.0, voltage_full_v = 25.2, voltage_empty_v = 19.8 }
+power = { hover_w = 260.0, drag_w_per_mps3 = 0.05, climb_w_per_mps = 30.0 }
+waypoints = [
+  { east_m = 0.0, north_m = 0.0, up_m = 60.0 },
+  { east_m = 600.0, north_m = 0.0, up_m = 60.0, fly_through = true },
+  { east_m = 600.0, north_m = 400.0, up_m = 60.0, fly_through = true },
+  { east_m = 0.0, north_m = 400.0, up_m = 60.0, fly_through = true },
+]
+
+[[module.vehicle]]
+id = "d2"
+label = "Reference build, +15 C (point mass)"
+backend = "point-mass"
+build = "reference"
+temperature_c = 15.0
+origin = { lat = 43.8420, lon = -79.0450 }
+loop = true
+max_speed_mps = 9.0
+wind = { east_mps = 4.0, north_mps = -1.5, turbulence_sigma_mps = 1.0 }
+waypoints = [
+  { east_m = 0.0, north_m = 0.0, up_m = 50.0 },
+  { east_m = -500.0, north_m = 300.0, up_m = 70.0, hold_s = 10.0 },
+  { lat = 43.8470, lon = -79.0440, alt_m = 160.0 },
+]
+
+[[module.vehicle]]
+id = "d3"
+label = "Reference build, -20 C (kinematic)"
+backend = "kinematic"
+build = "reference"
+temperature_c = -20.0
+origin = { lat = 43.8560, lon = -79.0380 }
+loop = true
+cruise_speed_mps = 9.0
+waypoints = [
+  { east_m = 0.0, north_m = 0.0, up_m = 50.0 },
+  { east_m = 400.0, north_m = -300.0, up_m = 50.0, fly_through = true },
+  { east_m = 700.0, north_m = 100.0, up_m = 50.0, fly_through = true },
+  { east_m = 200.0, north_m = 300.0, up_m = 50.0, fly_through = true },
+]
+
+[[module]]
+kind = "build-check"
+name = "build-check"
+build = "reference"
+axis = "temperature_c"
+from = 20.0
+to = -30.0
+
+[[module]]
+kind = "satcom"
+name = "blocksat"
+system = "blockstream"
+beam = "G18"
+dish_diameter_m = 0.60
+lnb_noise_figure_db = 0.7
+block_bytes = 1.5e6
+[module.site]
+name = "Ajax"
+lat = 43.8509
+lon = -79.0204
+alt_m = 90
+[[module.rain_events]]
+start_s = 60
+end_s = 100
+rate_mm_h = 12
+[[module.rain_events]]
+start_s = 100
+end_s = 150
+rate_mm_h = 60
+
+[[module]]
+kind = "deep-space"
+name = "deep"
+remote = "mars"
+# 1 s of platform time = 1 h of model time: the run covers ten model days.
+time_scale = 3600
+
+# The headline comparison: the same 100 kB over a 4-minute one-way delay, as real TCP
+# and as bundles. 240 s of platform time x 60 = 4 h of model time.
+[[module]]
+kind = "net-transfer"
+name = "mars-net"
+protocol = "both"
+preset = "mars"
+time_scale = 60
+from_entity = "deep/earth"
+to_entity = "deep/mars"
+
+[[module]]
+kind = "net-transfer"
+name = "geo-net"
+protocol = "tcp"
+preset = "geo"
+time_scale = 0.1

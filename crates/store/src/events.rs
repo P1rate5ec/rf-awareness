@@ -100,6 +100,9 @@ pub fn event_kind(ev: &Event) -> &'static str {
         Event::ChannelStats(_) => "channel_stats",
         Event::FloorRise(_) => "floor_rise",
         Event::Health(_) => "health",
+        Event::LinkTelemetry(_) => "link_telemetry",
+        Event::GnssStatus(_) => "gnss_status",
+        Event::LinkHealth(_) => "link_health",
     }
 }
 
@@ -124,6 +127,11 @@ pub fn redacted_body(ev: &Event, personal_info_id: Option<i64>) -> Result<serde_
         Event::ChannelStats(c) => serde_json::to_value(c)?,
         Event::FloorRise(f) => serde_json::to_value(f)?,
         Event::Health(h) => serde_json::to_value(h)?,
+        // Own-fleet data (plan 14, R13): vehicle names and positions come from the
+        // operator's own logs and carry no third-party personal information.
+        Event::LinkTelemetry(l) => serde_json::to_value(l)?,
+        Event::GnssStatus(g) => serde_json::to_value(g)?,
+        Event::LinkHealth(l) => serde_json::to_value(l)?,
     })
 }
 
@@ -265,7 +273,12 @@ impl Store {
                 .execute(&mut *tx)
                 .await?;
             }
-            Event::ChannelStats(_) | Event::FloorRise(_) | Event::Health(_) => {}
+            Event::ChannelStats(_)
+            | Event::FloorRise(_)
+            | Event::Health(_)
+            | Event::LinkTelemetry(_)
+            | Event::GnssStatus(_)
+            | Event::LinkHealth(_) => {}
         }
 
         sqlx::query(

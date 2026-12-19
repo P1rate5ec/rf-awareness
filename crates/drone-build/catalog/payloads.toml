@@ -1,0 +1,85 @@
+# Payloads and accessories.
+
+[[item]]
+id = "gps_m10"
+name = "M10 GNSS module with compass and mast"
+price_cad_est = 90.0
+source = "Representative values; not a specific product."
+as_of = "2026-12-18"
+verified = false
+note = "All values are estimates."
+mass_g = 40.0
+power_w = 0.3
+drag_area_m2 = 0.0
+
+[[item]]
+id = "power_module"
+name = "Digital power module (PM02D class)"
+price_cad_est = 60.0
+source = "Representative values; not a specific product."
+as_of = "2026-12-18"
+verified = false
+note = "All values are estimates."
+mass_g = 20.0
+power_w = 0.1
+drag_area_m2 = 0.0
+
+[[item]]
+id = "winch"
+name = "Delivery winch with line and hook"
+price_cad_est = 400.0
+source = "Representative values; not a specific product."
+as_of = "2026-12-18"
+verified = false
+note = "All values are estimates."
+mass_g = 350.0
+power_w = 2.0
+drag_area_m2 = 0.005
+
+[[item]]
+id = "food_pod_insulated"
+name = "Insulated food pod (empty)"
+price_cad_est = 120.0
+source = "Representative values; not a specific product."
+as_of = "2026-12-18"
+verified = false
+note = "All values are estimates."
+mass_g = 450.0
+power_w = 0.0
+drag_area_m2 = 0.02
+
+[[item]]
+id = "cargo_1kg"
+name = "Cargo, 1 kg"
+price_cad_est = 0.0
+source = "Representative values; not a specific product."
+as_of = "2026-12-18"
+verified = false
+note = "All values are estimates."
+mass_g = 1000.0
+power_w = 0.0
+drag_area_m2 = 0.0
+
+[[item]]
+id = "parachute"
+name = "Parachute recovery system"
+price_cad_est = 900.0
+source = "Representative values; not a specific product."
+as_of = "2026-12-18"
+verified = false
+note = "All values are estimates."
+mass_g = 350.0
+power_w = 0.2
+drag_area_m2 = 0.003
+
+[[item]]
+id = "camera_gimbal"
+name = "Small camera with 2-axis gimbal"
+price_cad_est = 500.0
+source = "Representative values; not a specific product."
+as_of = "2026-12-18"
+verified = false
+note = "All values are estimates."
+mass_g = 250.0
+power_w = 5.0
+drag_area_m2 = 0.008

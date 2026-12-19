@@ -1,0 +1,65 @@
+# Motors: three-constant model (Kv, winding resistance, no-load current).
+
+[[item]]
+id = "tmotor_mn4014_kv330"
+name = "T-Motor MN4014 KV330"
+price_cad_est = 140.0
+source = "https://store.tmotor.com/product/mn4014-kv330-motor-navigator-type.html"
+as_of = "2026-12-18"
+verified = true
+note = "Checked today on the maker's page: KV 330, internal resistance 85 mOhm, idle current 1.1 A at 10 V, 171 g with cables, 25 A for 180 s, 4S to 8S. The maker's 'continuous' current is a 180 s rating. Price is an estimate."
+mass_g = 171.0
+kv_rpm_per_v = 330.0
+resistance_ohm = 0.085
+no_load_current_a = 1.1
+max_current_a = 25.0
+min_cells = 4
+max_cells = 8
+
+[[item]]
+id = "generic_4114_kv400"
+name = "Generic 4114-class motor, KV400"
+price_cad_est = 90.0
+source = "Representative values for the class; not a specific product."
+as_of = "2026-12-18"
+verified = false
+note = "All values are estimates."
+mass_g = 160.0
+kv_rpm_per_v = 400.0
+resistance_ohm = 0.070
+no_load_current_a = 1.2
+max_current_a = 28.0
+min_cells = 4
+max_cells = 6
+
+[[item]]
+id = "generic_5008_kv340"
+name = "Generic 5008-class motor, KV340"
+price_cad_est = 150.0
+source = "Representative values for the class; not a specific product."
+as_of = "2026-12-18"
+verified = false
+note = "All values are estimates."
+mass_g = 140.0
+kv_rpm_per_v = 340.0
+resistance_ohm = 0.070
+no_load_current_a = 1.0
+max_current_a = 30.0
+min_cells = 4
+max_cells = 6
+
+[[item]]
+id = "holybro_2216_kv920"
+name = "Holybro 2216 KV920 (X500 V2 kit motor)"
+price_cad_est = 30.0
+source = "https://docs.holybro.com/drone-development-kit/px4-development-kit-x500v2"
+as_of = "2026-12-18"
+verified = false
+note = "Checked today: the kit lists a 2216 KV920 motor. Estimates: mass, resistance, no-load current, current limit, cell range."
+mass_g = 58.0
+kv_rpm_per_v = 920.0
+resistance_ohm = 0.12
+no_load_current_a = 0.5
+max_current_a = 20.0
+min_cells = 3
+max_cells = 4

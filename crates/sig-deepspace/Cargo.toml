@@ -1,0 +1,22 @@
+[package]
+name = "sig-deepspace"
+description = "Deep-space link models: planet positions (VSOP87), light time, conjunction and visibility windows, DSN-style link budget. Simulated only."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive", "std"] }
+thiserror = { workspace = true }
+vsop87 = "3"
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+serde_json = "1"

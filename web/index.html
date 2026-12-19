@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Simulation dashboard</title>
+<link rel="icon" href="data:,">
+<!--SIM:ASSETS-->
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="styles.css">
+<script src="boot.js" defer></script>
+<!--/SIM:ASSETS-->
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true"></span>
+    <div class="brand-text">
+      <h1 id="run-title">Simulation</h1>
+      <p id="run-sub">Loading…</p>
+    </div>
+  </div>
+  <div class="tabs" role="tablist" aria-label="Views">
+    <button type="button" role="tab" id="tabbtn-map" aria-controls="tab-map" aria-selected="true">Map</button>
+    <button type="button" role="tab" id="tabbtn-build" aria-controls="tab-build" aria-selected="false" tabindex="-1">Build</button>
+    <button type="button" role="tab" id="tabbtn-report" aria-controls="tab-report" aria-selected="false" tabindex="-1">Report</button>
+  </div>
+  <div id="counters" class="counters" aria-label="Counters"></div>
+  <div class="top-actions">
+    <label class="field-inline" id="scenario-wrap" hidden>
+      <span>Scenario</span>
+      <select id="scenario"></select>
+    </label>
+    <span id="source-badge" class="badge" title="Where the frames come from">…</span>
+    <button type="button" id="open-replay" class="btn">Open replay…</button>
+    <input type="file" id="replay-file" accept=".jsonl,.json,.txt" hidden>
+    <button type="button" id="theme-toggle" class="btn" title="Switch between dark and light mode">Theme</button>
+  </div>
+</header>
+<div id="notice" class="notice" role="status" hidden></div>
+
+<main>
+  <section id="tab-map" class="tab-map" role="tabpanel" aria-labelledby="tabbtn-map">
+    <aside class="side side-left" aria-label="Layers">
+      <h2>Base map</h2>
+      <div class="seg" role="group" aria-label="Projection">
+        <button type="button" id="proj-globe" aria-pressed="true">Globe</button>
+        <button type="button" id="proj-flat" aria-pressed="false">Flat</button>
+      </div>
+      <label class="check"><input type="checkbox" id="base-osm"> <span>OpenStreetMap</span></label>
+      <label class="check"><input type="checkbox" id="base-hillshade"> <span>Hillshade</span></label>
+      <label class="check"><input type="checkbox" id="base-terrain"> <span>3D terrain</span></label>
+      <label class="check"><input type="checkbox" id="base-graticule" checked> <span>Graticule</span></label>
+      <p id="base-status" class="hint"></p>
+
+      <h2>Field overlay</h2>
+      <label class="field-block"><span class="sr-only">Field</span>
+        <select id="field-select"><option value="">None</option></select>
+      </label>
+      <label class="field-block"><span>Opacity</span>
+        <input type="range" id="field-opacity" min="0" max="100" value="65">
+      </label>
+      <div id="field-legend" class="legend" hidden>
+        <div id="field-title" class="legend-title"></div>
+        <canvas id="field-ramp" width="200" height="10"></canvas>
+        <div class="legend-scale"><span id="field-min"></span><span id="field-unit"></span><span id="field-max"></span></div>
+      </div>
+
+      <h2>Show</h2>
+      <label class="check"><input type="checkbox" id="show-labels" checked> <span>Labels</span></label>
+      <label class="check"><input type="checkbox" id="show-trails" checked> <span>Trails</span></label>
+      <label class="check"><input type="checkbox" id="show-links" checked> <span>Links</span></label>
+      <h3>Modules</h3>
+      <div id="toggle-modules" class="toggles"></div>
+      <h3>Kinds</h3>
+      <div id="toggle-kinds" class="toggles"></div>
+      <h3>Status</h3>
+      <ul class="status-key">
+        <li><i class="dot s-good"></i>good</li><li><i class="dot s-warn"></i>warn</li><li><i class="dot s-bad"></i>bad</li>
+        <li><i class="dot s-unknown"></i>unknown</li><li><i class="dot s-off"></i>off</li>
+      </ul>
+    </aside>
+
+    <div class="center">
+      <div class="map-wrap">
+        <div id="map" aria-label="Map of the simulation"></div>
+        <div id="map-fallback" class="map-fallback" hidden></div>
+        <section id="solar" class="solar" aria-label="Solar system view" hidden>
+          <header>
+            <h2>Solar system <span class="hint">top view, ecliptic plane, AU</span></h2>
+            <button type="button" id="solar-toggle" class="btn icon" aria-expanded="true" aria-controls="solar-body" title="Collapse">–</button>
+          </header>
+          <div id="solar-body">
+            <canvas id="solar-canvas" width="320" height="240"></canvas>
+            <ul id="solar-links" class="solar-links"></ul>
+          </div>
+        </section>
+        <div class="map-tools">
+          <label class="field-inline"><span>Follow</span>
+            <select id="follow"><option value="">Nothing</option></select>
+          </label>
+          <button type="button" id="fit" class="btn">Fit local</button>
+          <button type="button" id="fit-all" class="btn">Fit all</button>
+        </div>
+      </div>
+      <section class="events" aria-label="Events">
+        <header>
+          <h2>Events</h2>
+          <div class="seg" role="group" aria-label="Severity filter">
+            <button type="button" data-sev="info" aria-pressed="true">Info</button>
+            <button type="button" data-sev="warn" aria-pressed="true">Warn</button>
+            <button type="button" data-sev="alert" aria-pressed="true">Alert</button>
+          </div>
+          <span id="events-count" class="hint"></span>
+        </header>
+        <ol id="events-list" class="events-list"></ol>
+      </section>
+    </div>
+
+    <aside class="side side-right" aria-label="Details">
+      <div class="subtabs" role="tablist" aria-label="Details">
+        <button type="button" role="tab" id="sub-panels" aria-controls="pane-panels" aria-selected="true">Panels</button>
+        <button type="button" role="tab" id="sub-charts" aria-controls="pane-charts" aria-selected="false" tabindex="-1">Charts</button>
+        <button type="button" role="tab" id="sub-inspect" aria-controls="pane-inspect" aria-selected="false" tabindex="-1">Inspector</button>
+      </div>
+      <div id="pane-panels" class="pane" role="tabpanel" aria-labelledby="sub-panels"></div>
+      <div id="pane-charts" class="pane" role="tabpanel" aria-labelledby="sub-charts" hidden>
+        <div class="chart-add">
+          <label class="sr-only" for="chart-key">Series</label>
+          <input id="chart-key" list="chart-keys" placeholder="Add a series…" autocomplete="off">
+          <datalist id="chart-keys"></datalist>
+          <button type="button" id="chart-add" class="btn">Add</button>
+        </div>
+        <div id="charts"></div>
+      </div>
+      <div id="pane-inspect" class="pane" role="tabpanel" aria-labelledby="sub-inspect" hidden>
+        <p class="empty">Click an entity or a link on the map to inspect it.</p>
+      </div>
+    </aside>
+
+    <footer class="transport" aria-label="Playback">
+      <button type="button" id="btn-play" class="btn primary" aria-label="Play or pause">Pause</button>
+      <button type="button" id="btn-restart" class="btn">Restart</button>
+      <label class="field-inline"><span>Speed</span>
+        <select id="speed"></select>
+      </label>
+      <span id="clock" class="clock">0:00</span>
+      <input type="range" id="scrub" min="0" max="1000" value="0" step="1" aria-label="Timeline">
+      <span id="clock-end" class="clock dim"></span>
+      <span id="utc" class="clock dim"></span>
+      <span id="run-state" class="badge">…</span>
+    </footer>
+  </section>
+
+  <section id="tab-build" class="tab-page" role="tabpanel" aria-labelledby="tabbtn-build" hidden></section>
+  <section id="tab-report" class="tab-page tab-report" role="tabpanel" aria-labelledby="tabbtn-report" hidden></section>
+</main>
+<noscript>This dashboard needs JavaScript.</noscript>
+</body>
+</html>

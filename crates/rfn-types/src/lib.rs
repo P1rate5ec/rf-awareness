@@ -201,6 +201,108 @@ pub struct Health {
     pub fw_version: String<16>,
 }
 
+/// Which of a vehicle's own radio links a sample describes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum LinkKind {
+    Control,
+    Telemetry,
+    Video,
+}
+
+/// One sample from a friendly vehicle's **own** radio log (plan 14, R13): signal
+/// strength, quality and packet counters only. Never payload (R1).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LinkTelemetry {
+    /// Vehicle name from the operator's own fleet list.
+    pub vehicle: String<20>,
+    pub link: LinkKind,
+    pub band: Band,
+    pub center_hz: u64,
+    pub rssi_dbm: i16,
+    /// Signal-to-noise(+interference) ratio in 0.1 dB.
+    pub snr_cdb: i16,
+    /// Link quality 0..=100: share of expected packets received in the window.
+    pub lq_pct: u8,
+    pub tx_power_dbm: i8,
+    pub window_ms: u32,
+    pub packets_expected: u16,
+    pub packets_lost: u16,
+    pub failsafe: bool,
+    /// Vehicle position at the sample, from its own log.
+    pub position: Option<GeoPoint>,
+}
+
+/// GNSS fix state reported by the vehicle's own receiver.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GnssFix {
+    None,
+    Fix2d,
+    Fix3d,
+}
+
+/// One GNSS receiver status sample from a friendly vehicle's own log.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct GnssStatus {
+    pub vehicle: String<20>,
+    pub fix: GnssFix,
+    pub sats_used: u8,
+    pub hdop_x100: u16,
+    /// Mean carrier-to-noise density of used satellites, 0.1 dB-Hz.
+    pub cn0_cdbhz: u16,
+    /// Receiver noise indicator (PX4 `noise_per_ms` style).
+    pub noise_per_ms: u16,
+    /// Receiver interference indicator 0..=255 (PX4 `jamming_indicator` style).
+    pub jamming_indicator: u8,
+    pub position: Option<GeoPoint>,
+}
+
+/// Health state of a link or of GNSS reception.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum LinkState {
+    Good,
+    Degraded,
+    Critical,
+    Lost,
+}
+
+/// Likely class of cause for a degradation (R14: always "likely", with a confidence).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum LinkCause {
+    /// Healthy, nothing to attribute.
+    None,
+    /// Degraded, cause not determined.
+    Unknown,
+    RangeOrAntenna,
+    CoChannelTraffic,
+    WidebandNoise,
+    NarrowbandInterferer,
+    SweptInterferer,
+    PulsedInterferer,
+    GnssDegradation,
+}
+
+/// Which subject a [`LinkHealth`] score is about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum HealthSubject {
+    Link(LinkKind),
+    Gnss,
+}
+
+/// Link-health score for one vehicle link (or its GNSS reception) at a point in time.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LinkHealth {
+    pub vehicle: String<20>,
+    pub subject: HealthSubject,
+    pub band: Band,
+    /// 0 (lost) ..= 100 (healthy).
+    pub score: u8,
+    pub state: LinkState,
+    pub cause: LinkCause,
+    /// Confidence in `cause`, 0..=1000.
+    pub confidence_milli: u16,
+    pub position: Option<GeoPoint>,
+}
+
 /// Payload of an envelope. Variants are only ever appended (schema rule).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Event {
@@ -209,6 +311,12 @@ pub enum Event {
     ChannelStats(ChannelStats),
     FloorRise(FloorRise),
     Health(Health),
+    /// Own-link radio telemetry from a friendly vehicle (plan 14).
+    LinkTelemetry(LinkTelemetry),
+    /// Own GNSS receiver status from a friendly vehicle (plan 14).
+    GnssStatus(GnssStatus),
+    /// Link-health score and likely cause (plan 14).
+    LinkHealth(LinkHealth),
 }
 
 /// The signed outer envelope. Field order is part of the wire format.
@@ -281,6 +389,8 @@ pub mod keys {
     pub const STREAM_HEALTH: &str = "health";
     pub const STREAM_CFG: &str = "cfg";
     pub const STREAM_ACK: &str = "ack";
+    /// Own-link and GNSS telemetry from friendly vehicles, and link-health scores.
+    pub const STREAM_LINK: &str = "link";
 }
 
 #[cfg(test)]
@@ -310,5 +420,75 @@ mod tests {
         let b = postcard::to_slice(&ev, &mut buf).unwrap();
         let back: Event = postcard::from_bytes(b).unwrap();
         assert_eq!(ev, back);
+    }
+
+    #[test]
+    fn link_events_roundtrip_and_fit_payload() {
+        let pos = Some(GeoPoint {
+            lat_e7: 438_500_000,
+            lon_e7: -790_300_000,
+            alt_dm: Some(1500),
+        });
+        let mut vehicle = String::new();
+        vehicle.push_str("friendly-vehicle-0001").unwrap_err();
+        vehicle.push_str("friendly-vehicle-001").unwrap();
+        let evs = [
+            Event::LinkTelemetry(LinkTelemetry {
+                vehicle: vehicle.clone(),
+                link: LinkKind::Control,
+                band: Band::Ism2400,
+                center_hz: 2_440_000_000,
+                rssi_dbm: -92,
+                snr_cdb: 45,
+                lq_pct: 71,
+                tx_power_dbm: 20,
+                window_ms: 1000,
+                packets_expected: 250,
+                packets_lost: 72,
+                failsafe: false,
+                position: pos,
+            }),
+            Event::GnssStatus(GnssStatus {
+                vehicle: vehicle.clone(),
+                fix: GnssFix::Fix3d,
+                sats_used: 14,
+                hdop_x100: 80,
+                cn0_cdbhz: 420,
+                noise_per_ms: 95,
+                jamming_indicator: 12,
+                position: pos,
+            }),
+            Event::LinkHealth(LinkHealth {
+                vehicle,
+                subject: HealthSubject::Link(LinkKind::Control),
+                band: Band::Ism2400,
+                score: 38,
+                state: LinkState::Critical,
+                cause: LinkCause::WidebandNoise,
+                confidence_milli: 810,
+                position: pos,
+            }),
+        ];
+        for ev in evs {
+            let mut buf = [0u8; MAX_PAYLOAD];
+            let b = postcard::to_slice(&ev, &mut buf).unwrap();
+            let back: Event = postcard::from_bytes(b).unwrap();
+            assert_eq!(ev, back);
+        }
+    }
+
+    #[test]
+    fn appended_variants_keep_earlier_indices() {
+        // Schema rule: variants are only appended, so `Health` stays at index 4.
+        let ev = Event::Health(Health {
+            uptime_s: 1,
+            temp_cdeg: None,
+            free_heap: None,
+            dropped_events: 0,
+            fw_version: String::new(),
+        });
+        let mut buf = [0u8; 64];
+        let b = postcard::to_slice(&ev, &mut buf).unwrap();
+        assert_eq!(b[0], 4);
     }
 }

@@ -37,3 +37,10 @@ symbols = [
 # [[allow]]
 # path = "crates/example/src/file.rs"
 # reason = "..."
+
+# ADR 0003: smoltcp's `phy::Device` trait requires a method with this name. The
+# implementation only appends packets to an in-memory queue of the network simulator.
+# No radio or SDR API is reachable from this crate. Needs the founder's review.
+[[allow]]
+path = "crates/netsim/src/phy.rs"
+reason = "smoltcp phy::Device trait method; in-memory simulated link only (ADR 0003)"

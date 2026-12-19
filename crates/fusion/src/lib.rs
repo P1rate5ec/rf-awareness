@@ -845,8 +845,14 @@ impl Associator for Fusion {
         match &ev.event {
             Event::RidObservation(obs) => self.ingest_rid(ev.node, ev.ts, obs, &mut out),
             Event::RfDetection(d) => self.ingest_detection(ev.node, ev.ts, d, &mut out),
-            // Floor rise, channel stats and health go straight to the alert engine.
-            Event::ChannelStats(_) | Event::FloorRise(_) | Event::Health(_) => return out,
+            // Floor rise, channel stats and health go straight to the alert engine;
+            // own-link telemetry and link-health scores belong to the link-health function.
+            Event::ChannelStats(_)
+            | Event::FloorRise(_)
+            | Event::Health(_)
+            | Event::LinkTelemetry(_)
+            | Event::GnssStatus(_)
+            | Event::LinkHealth(_) => return out,
         }
         self.correlate(&mut out);
         out

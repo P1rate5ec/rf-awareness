@@ -1,0 +1,44 @@
+# Frames. Prices are estimates in CAD. See README.md in this directory for the format.
+
+[[item]]
+id = "holybro_x650"
+name = "Holybro X650 (650 mm quad frame)"
+price_cad_est = 480.0
+source = "https://docs.holybro.com/drone-development-kit/x650-development-kit/overview"
+as_of = "2026-12-18"
+verified = false
+note = "Checked today on the maker's page: 650 mm wheelbase; kit mass 2000 g without battery; maximum take-off 6300 g at 70 % throttle. Estimates: bare-frame mass (chosen so frame + 4 motors + 4 ESCs + 4 props + Pixhawk 6X + GPS + power module + telemetry radio is about 2000 g), largest propeller, drag area."
+mass_g = 1005.0
+wheelbase_mm = 650.0
+motor_count = 4
+max_prop_in = 17.0
+drag_area_m2 = 0.06
+max_takeoff_g = 6300.0
+
+[[item]]
+id = "holybro_x500_v2"
+name = "Holybro X500 V2 (500 mm quad frame)"
+price_cad_est = 130.0
+source = "https://docs.holybro.com/drone-development-kit/px4-development-kit-x500v2"
+as_of = "2026-12-18"
+verified = false
+note = "Checked today on the maker's page: 500 mm wheelbase; 'Weight: 610 g' (the page does not say what is included; taken here as the bare frame). Estimates: largest propeller, drag area."
+mass_g = 610.0
+wheelbase_mm = 500.0
+motor_count = 4
+max_prop_in = 11.0
+drag_area_m2 = 0.04
+
+[[item]]
+id = "generic_hex_900"
+name = "Generic 900 mm hexacopter frame"
+price_cad_est = 700.0
+source = "Representative values for the class; not a specific product."
+as_of = "2026-12-18"
+verified = false
+note = "All values are estimates."
+mass_g = 1900.0
+wheelbase_mm = 900.0
+motor_count = 6
+max_prop_in = 17.0
+drag_area_m2 = 0.09

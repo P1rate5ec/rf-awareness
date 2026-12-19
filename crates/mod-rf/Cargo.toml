@@ -1,0 +1,32 @@
+[package]
+name = "mod-rf"
+description = "Simulation platform module `rf-awareness`: the RF awareness pipeline (simulated nodes, signed envelopes, fusion, alerts, link health, report) running inside the simulation platform."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+simkit = { path = "../simkit" }
+sim-services = { path = "../sim-services" }
+rfn-sim = { path = "../rfn-sim" }
+rfn-types = { workspace = true, features = ["std"] }
+rfn-envelope = { path = "../rfn-envelope" }
+fusion = { path = "../fusion" }
+alerts = { path = "../alerts" }
+link-health = { path = "../link-health" }
+report = { path = "../report" }
+terrain = { path = "../terrain" }
+propagation = { path = "../propagation" }
+itm-ntia = { path = "../itm" }
+serde = { version = "1", features = ["derive", "std"] }
+serde_json = "1"
+toml = "1"
+
+[dev-dependencies]
+# Tests only: a terrain provider for the terrain-aware propagation test.
+terrain = { path = "../terrain" }
+
+[lints]
+workspace = true

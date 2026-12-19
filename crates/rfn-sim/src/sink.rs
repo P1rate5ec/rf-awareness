@@ -205,6 +205,9 @@ pub fn event_kind(ev: &Event) -> &'static str {
         Event::ChannelStats(_) => "channel_stats",
         Event::FloorRise(_) => "floor_rise",
         Event::Health(_) => "health",
+        Event::LinkTelemetry(_) => "link_telemetry",
+        Event::GnssStatus(_) => "gnss_status",
+        Event::LinkHealth(_) => "link_health",
     }
 }
 

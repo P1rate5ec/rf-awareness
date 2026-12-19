@@ -1,0 +1,17 @@
+[package]
+name = "simkit"
+description = "Simulation platform core: clock, Module trait, registry, scenario file and the frame contract."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive", "std"] }
+serde_json = "1"
+toml = "1"
+thiserror = { workspace = true }
+
+[lints]
+workspace = true

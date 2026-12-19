@@ -1,0 +1,19 @@
+[package]
+name = "link-health"
+description = "Scores a vehicle's own radio links and GNSS reception over time, finds degradation episodes and attributes a likely cause with a confidence."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+rfn-types = { workspace = true, features = ["std"] }
+heapless = { workspace = true }
+serde = { version = "1", features = ["derive", "std"] }
+
+[dev-dependencies]
+serde_json = "1"
+
+[lints]
+workspace = true
