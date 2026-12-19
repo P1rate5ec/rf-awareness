@@ -15,13 +15,15 @@
 //! * **R7 raw IQ is research data.** Writing raw IQ captured from a real receiver
 //!   requires a [`policy::CapturePermit`], which only [`policy::CapturePolicy`]
 //!   hands out for the drone ISM bands and GNSS L1. Captures carry a 72 h expiry
-//!   (`rfn:expires` in the SigMF metadata).
+//!   (`rfn:expires` in the SigMF metadata); [`retention::purge_expired`] deletes
+//!   expired captures.
 //! * **R1 metadata only.** Nothing here demodulates anything.
 
 pub mod datatype;
 pub mod error;
 pub mod policy;
 pub mod raw;
+pub mod retention;
 pub mod sigmf;
 #[cfg(feature = "soapy")]
 pub mod soapy;
@@ -34,6 +36,7 @@ pub use datatype::DataType;
 pub use error::{Result, SourceError};
 pub use policy::{CapturePermit, CapturePolicy, PolicyError};
 pub use raw::{RawFileSource, RawParams};
+pub use retention::{PurgeReport, purge_expired};
 pub use sigmf::{SigmfMeta, SigmfReader, SigmfWriter};
 pub use synthetic::{Component, SyntheticConfig, SyntheticSource};
 

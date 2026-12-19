@@ -322,6 +322,9 @@ struct EmitterState {
     track: Track,
     conf_sum: f64,
     rid_checked: bool,
+    /// RID track this emitter was last matched to (keeps a friendly link's claim across
+    /// short gaps).
+    last_rid: Option<TrackId>,
 }
 
 /// The fusion engine. Implements [`Associator`].
@@ -590,6 +593,7 @@ impl Fusion {
                         track: t,
                         conf_sum: 0.0,
                         rid_checked: false,
+                        last_rid: None,
                     },
                 );
                 (id, true)
@@ -686,7 +690,22 @@ impl Fusion {
     }
 
     /// Re-evaluate every emitter's RID match; emits an update when it changes.
+    ///
+    /// Assignment is one-to-one per link class: a RID track explains at most one
+    /// `DroneControl` and one `DroneVideo` emitter. Without that, a second, unknown drone
+    /// on another band near a friendly RID drone was "explained" by the friendly track and
+    /// never flagged as non-cooperative. Ties are broken in favour of the emitter that
+    /// already holds (or last held) the match, so a friendly link does not lose its RID
+    /// track to a newcomer; then confirmed before tentative, probable before possible,
+    /// and the nearest centroid.
     fn correlate(&mut self, out: &mut Vec<TrackUpdate>) {
+        struct Cand {
+            emitter: TrackId,
+            class: EmitterClass,
+            m: RidMatch,
+            why: String,
+            key: (u8, u8, u8, u8, u64, u64),
+        }
         let rids: Vec<(TrackId, Timestamp, Option<GeoPoint>, String)> = self
             .rid
             .values()
@@ -701,37 +720,40 @@ impl Fusion {
             .collect();
         let window = self.cfg.rid_correlation_window_s;
         let em_window = self.cfg.emitter_window_s;
-        for st in self.emitters.values_mut() {
-            let t = &mut st.track;
-            let live_nodes: Vec<NodeId> = t
+        let mut cands: Vec<Cand> = Vec::new();
+        for st in self.emitters.values() {
+            let t = &st.track;
+            let TrackKind::RfEmitter { class, .. } = t.kind else {
+                continue;
+            };
+            let live_nodes = t
                 .sources
                 .iter()
                 .filter(|s| secs(&t.last_seen, &s.last_seen) <= em_window)
-                .map(|s| s.node)
-                .collect();
-            let mut best: Option<(RidMatch, String)> = None;
+                .count();
             for (rid_id, rid_seen, rid_pos, name) in &rids {
                 if secs(&t.last_seen, rid_seen).abs() > window {
                     continue;
                 }
-                let candidate = match (rid_pos, t.position, t.uncertainty_m) {
+                let (strength, dist, why) = match (rid_pos, t.position, t.uncertainty_m) {
                     (Some(rp), Some(ep), Some(radius)) => {
                         let dist = geo::horizontal_distance_m(rp, &ep);
                         if dist > radius {
                             continue;
                         }
-                        if live_nodes.len() >= 2 {
+                        if live_nodes >= 2 {
                             (
                                 MatchStrength::Probable,
+                                Some(dist),
                                 format!(
                                     "RID {name} matched (probable): active within {window:.0} s, {dist:.0} m from \
-                                     emitter centroid, inside {radius:.0} m radius, {} nodes",
-                                    live_nodes.len()
+                                     emitter centroid, inside {radius:.0} m radius, {live_nodes} nodes"
                                 ),
                             )
                         } else {
                             (
                                 MatchStrength::Possible,
+                                Some(dist),
                                 format!(
                                     "RID {name} matched (possible): active within {window:.0} s, within single-node \
                                      range ({dist:.0} m <= {radius:.0} m); single-node association is weak"
@@ -741,35 +763,83 @@ impl Fusion {
                     }
                     _ => (
                         MatchStrength::Possible,
+                        None,
                         format!(
                             "RID {name} matched (possible): active within {window:.0} s; location not checked \
                              (unknown node position or no RID position)"
                         ),
                     ),
                 };
-                let m = RidMatch {
-                    track: *rid_id,
-                    strength: candidate.0,
-                };
-                let better = match &best {
-                    None => true,
-                    Some((b, _)) => {
-                        b.strength == MatchStrength::Possible
-                            && m.strength == MatchStrength::Probable
-                    }
-                };
-                if better {
-                    best = Some((m, candidate.1));
-                }
+                let holds = t.rid_match.is_some_and(|m| m.track == *rid_id);
+                let held = st.last_rid == Some(*rid_id);
+                cands.push(Cand {
+                    emitter: t.id,
+                    class,
+                    m: RidMatch {
+                        track: *rid_id,
+                        strength,
+                    },
+                    why,
+                    key: (
+                        u8::from(!holds),
+                        u8::from(!held),
+                        u8::from(t.lifecycle == Lifecycle::Tentative),
+                        u8::from(strength != MatchStrength::Probable),
+                        // Whole metres are enough to rank; unknown distance sorts last.
+                        dist.map_or(u64::MAX, |d| d.max(0.0) as u64),
+                        t.first_seen.unix_ns,
+                    ),
+                });
             }
+        }
+        cands.sort_by_key(|c| (c.key, c.emitter, c.m.track));
+        let mut taken: Vec<(TrackId, EmitterClass, TrackId)> = Vec::new();
+        let mut assigned: BTreeMap<TrackId, (RidMatch, String)> = BTreeMap::new();
+        let mut blocked: BTreeMap<TrackId, String> = BTreeMap::new();
+        for c in cands {
+            if assigned.contains_key(&c.emitter) {
+                continue;
+            }
+            if let Some((_, _, other)) = taken
+                .iter()
+                .find(|(r, cl, _)| *r == c.m.track && *cl == c.class)
+            {
+                blocked.entry(c.emitter).or_insert_with(|| {
+                    let name = rids
+                        .iter()
+                        .find(|r| r.0 == c.m.track)
+                        .map_or("", |r| r.3.as_str());
+                    format!(
+                        "RID {name} is near, but its {:?} link is already explained by emitter {}; \
+                         a second {:?} emitter is a separate source",
+                        c.class, other.0, c.class
+                    )
+                });
+                continue;
+            }
+            taken.push((c.m.track, c.class, c.emitter));
+            assigned.insert(c.emitter, (c.m, c.why));
+        }
+        for st in self.emitters.values_mut() {
+            let t = &mut st.track;
+            let best = assigned.remove(&t.id);
             let new = best.as_ref().map(|b| b.0);
-            let no_rid =
-                || format!("no active RID track within {window:.0} s and range: no Remote ID");
+            let no_rid = |t: &Track| {
+                blocked.get(&t.id).cloned().unwrap_or_else(|| {
+                    format!("no active RID track within {window:.0} s and range: no Remote ID")
+                })
+            };
+            if let Some(m) = new {
+                st.last_rid = Some(m.track);
+            }
             if new != t.rid_match {
                 t.rid_match = new;
                 match best {
                     Some((_, why)) => t.reason(why),
-                    None => t.reason(no_rid()),
+                    None => {
+                        let r = no_rid(t);
+                        t.reason(r)
+                    }
                 }
                 out.push(TrackUpdate {
                     change: Change::RidMatch {
@@ -778,7 +848,8 @@ impl Fusion {
                     track: t.clone(),
                 });
             } else if !st.rid_checked && new.is_none() {
-                t.reason(no_rid());
+                let r = no_rid(t);
+                t.reason(r);
             }
             st.rid_checked = true;
         }

@@ -13,6 +13,10 @@ use crate::{builtin_catalog, load_build, parse_settings, round_to};
 
 /// Spacing of the samples used to check a planned leg against terrain, m.
 const LEG_CHECK_STEP_M: f64 = 25.0;
+/// Most terrain samples taken along one mission leg (about 2500 km at 25 m).
+const MAX_LEG_CHECK_STEPS: f64 = 100_000.0;
+/// Largest local waypoint offset from the vehicle origin, m.
+const MAX_LOCAL_OFFSET_M: f64 = 1_000_000.0;
 /// More than this far below the terrain surface counts as "below terrain", m. Leaves
 /// room for interpolation differences when a vehicle sits on the ground.
 const BELOW_TERRAIN_TOLERANCE_M: f64 = 1.0;
@@ -407,13 +411,31 @@ fn waypoint(name: &str, id: &str, i: usize, w: &WaypointCfg) -> Result<Waypoint,
     let local = (w.east_m, w.north_m, w.up_m);
     let geo = (w.lat, w.lon, w.alt_m);
     let mut wp = match (local, geo) {
-        ((Some(e), Some(n), Some(u)), (None, None, None)) => Waypoint::local(e, n, u),
-        ((None, None, None), (Some(lat), Some(lon), Some(alt))) => {
-            if lat.abs() > 90.0 || lon.abs() > 180.0 {
+        ((Some(e), Some(n), Some(u)), (None, None, None)) => {
+            if ![e, n, u]
+                .iter()
+                .all(|v| v.is_finite() && v.abs() <= MAX_LOCAL_OFFSET_M)
+            {
                 return Err(verr(
                     name,
                     id,
-                    format!("waypoint {}: lat/lon out of range", i + 1),
+                    format!(
+                        "waypoint {}: east_m, north_m and up_m must be finite and within {MAX_LOCAL_OFFSET_M} m of the origin",
+                        i + 1
+                    ),
+                ));
+            }
+            Waypoint::local(e, n, u)
+        }
+        ((None, None, None), (Some(lat), Some(lon), Some(alt))) => {
+            if !(lat.abs() <= 90.0 && lon.abs() <= 180.0 && alt.is_finite()) {
+                return Err(verr(
+                    name,
+                    id,
+                    format!(
+                        "waypoint {}: lat/lon out of range or alt_m not finite",
+                        i + 1
+                    ),
                 ));
             }
             Waypoint::geo(lat, lon, alt)
@@ -469,7 +491,9 @@ fn check_mission(
     let mut worst: Option<(f64, usize, f64, f64)> = None;
     for (leg, w) in points.windows(2).enumerate() {
         let (a, b) = (w[0], w[1]);
-        let steps = (dist3(a, b) / LEG_CHECK_STEP_M).ceil().max(1.0) as usize;
+        let steps = (dist3(a, b) / LEG_CHECK_STEP_M)
+            .ceil()
+            .clamp(1.0, MAX_LEG_CHECK_STEPS) as usize;
         for i in 0..=steps {
             let t = i as f64 / steps as f64;
             let p = [

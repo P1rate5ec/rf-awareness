@@ -381,6 +381,51 @@ async fn static_files_and_security_headers() {
 }
 
 #[tokio::test]
+async fn requests_from_another_site_are_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let st = common::start(dir.path(), false);
+    let with = |origin: &str| {
+        Request::get("/api/sim/meta")
+            .header(header::HOST, "127.0.0.1:8787")
+            .header(header::ORIGIN, origin)
+            .body(Body::empty())
+            .unwrap()
+    };
+    for origin in [
+        "https://evil.example",
+        "http://127.0.0.1:9999",
+        "http://localhost:8787",
+        "null",
+        "file://",
+    ] {
+        assert_eq!(
+            send(&st, with(origin)).await.0,
+            StatusCode::FORBIDDEN,
+            "{origin}"
+        );
+    }
+    assert_eq!(
+        send(&st, with("http://127.0.0.1:8787")).await.0,
+        StatusCode::OK
+    );
+
+    // A cross-site page cannot open the WebSocket either (it is not covered by the
+    // same-origin policy, so the server has to check).
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { serve(st, listener).await });
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+    let mut req = format!("ws://{addr}/ws/sim").into_client_request().unwrap();
+    req.headers_mut()
+        .insert("origin", "https://evil.example".parse().unwrap());
+    assert!(tokio_tungstenite::connect_async(req).await.is_err());
+    let mut req = format!("ws://{addr}/ws/sim").into_client_request().unwrap();
+    req.headers_mut()
+        .insert("origin", format!("http://{addr}").parse().unwrap());
+    assert!(tokio_tungstenite::connect_async(req).await.is_ok());
+}
+
+#[tokio::test]
 async fn disk_assets_do_not_escape_their_directory() {
     let dir = tempfile::tempdir().unwrap();
     let web = dir.path().join("web");

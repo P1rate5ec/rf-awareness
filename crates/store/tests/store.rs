@@ -227,6 +227,32 @@ async fn retention_removes_old_rows_and_keeps_new_ones() {
 }
 
 #[tokio::test]
+async fn personal_info_retention_ignores_future_node_clock() {
+    // A node whose clock runs a year ahead must not keep personal info past 7 days.
+    let (s, _d) = store().await;
+    let received = NOW - 8 * DAY_NS;
+    let future = NOW + 365 * DAY_NS;
+    s.insert_event(NODE, 1, ts(future), &rid(true), received)
+        .await
+        .unwrap();
+    let rep = s
+        .run_retention(&RetentionPolicy::default(), NOW)
+        .await
+        .unwrap();
+    assert_eq!(
+        rep.personal_info, 1,
+        "8-day-old personal info must be deleted"
+    );
+    assert!(
+        s.rid_observations_since(0, 10)
+            .await
+            .unwrap()
+            .iter()
+            .all(|r| r.personal_info_id.is_none())
+    );
+}
+
+#[tokio::test]
 async fn audit_chain_detects_a_tampered_row() {
     let (s, _d) = store().await;
     for i in 0..5 {

@@ -531,6 +531,37 @@ fn vehicles_reject_bad_settings() {
     );
 }
 
+/// A waypoint at infinity (or very far away) used to send the terrain check along the
+/// mission into an endless loop. It is now refused before that check runs.
+#[test]
+fn far_or_infinite_waypoints_are_refused_quickly_with_terrain() {
+    for east in ["inf", "-inf", "nan", "1e12"] {
+        let text = format!(
+            "[sim]\nid = \"t\"\ntitle = \"t\"\nduration_s = 10\n\n[[module]]\nkind = \"terrain\"\n\n\
+             [[module]]\nkind = \"vehicles\"\n[[module.vehicle]]\nid = \"a\"\n\
+             origin = {{ lat = 43.85, lon = -79.03 }}\n\
+             waypoints = [{{ east_m = {east}, north_m = 0.0, up_m = 30.0 }}]\n"
+        );
+        let sc = Scenario::from_toml_str(&text, Path::new(".")).unwrap();
+        let started = std::time::Instant::now();
+        let e = Engine::new(&sc, &registry(), None)
+            .err()
+            .expect(east)
+            .to_string();
+        assert!(e.contains("waypoint 1"), "{east}: {e}");
+        assert!(started.elapsed().as_secs() < 5, "{east}");
+    }
+    let geo = "[[vehicle]]\nid = \"a\"\norigin = { lat = 43.85, lon = -79.03 }\n\
+               waypoints = [{ lat = 43.86, lon = -79.03, alt_m = nan }]";
+    assert!(
+        build_alone("vehicles", geo)
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("waypoint 1")
+    );
+}
+
 #[test]
 fn vehicle_states_are_shared_without_terrain() {
     let shared = build_alone(

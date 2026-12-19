@@ -6,7 +6,8 @@
 //! `Vec`-like container whose first type argument is `u8` (`heapless::Vec<u8, N>`,
 //! `ArrayVec<u8, N>`, `VecDeque<u8>`), `Bytes`/`BytesMut`/`ByteBuf`, and type aliases
 //! that resolve to one of these. Generic arguments are searched, so `Option<Vec<u8>>`
-//! and `PersonalInfo<[u8; 6]>` count too. Modules marked `#[cfg(test)]` are skipped.
+//! and `PersonalInfo<[u8; 6]>` count too. `i8` and local aliases of `u8`/`i8` count as byte
+//! elements. Only modules marked exactly `#[cfg(test)]` are skipped.
 //!
 //! Known limits (documented in docs/design-rules.md): `String`/`heapless::String`
 //! fields and aliases defined in other crates are not treated as byte buffers.
@@ -83,8 +84,20 @@ pub fn byte_fields(src: &str) -> syn::Result<Vec<ByteField>> {
     let file = syn::parse_file(src)?;
     let mut aliases = BTreeMap::new();
     collect_aliases(&file.items, &mut aliases);
-    // Resolve aliases of aliases to a fixed point.
+    // Resolve aliases of aliases to a fixed point. Aliases of the byte element itself
+    // (`type Octet = u8;`) are stored with an `ELEM_ALIAS` prefix so `Vec<Octet>` counts.
     let mut byte_aliases: BTreeSet<String> = BTreeSet::new();
+    loop {
+        let before = byte_aliases.len();
+        for (name, ty) in &aliases {
+            if is_u8(ty, &byte_aliases) {
+                byte_aliases.insert(format!("{ELEM_ALIAS}{name}"));
+            }
+        }
+        if byte_aliases.len() == before {
+            break;
+        }
+    }
     loop {
         let before = byte_aliases.len();
         for (name, ty) in &aliases {
@@ -101,10 +114,12 @@ pub fn byte_fields(src: &str) -> syn::Result<Vec<ByteField>> {
     Ok(out)
 }
 
+/// Exactly `#[cfg(test)]`. Not `cfg(not(test))` (compiled into every build) and not a
+/// feature whose name happens to contain "test" (`cfg(feature = "attestation")`).
 fn is_cfg_test(attrs: &[syn::Attribute]) -> bool {
-    attrs
-        .iter()
-        .any(|a| a.path().is_ident("cfg") && a.meta.to_token_stream().to_string().contains("test"))
+    attrs.iter().any(|a| {
+        a.path().is_ident("cfg") && a.parse_args::<syn::Ident>().is_ok_and(|i| i == "test")
+    })
 }
 
 fn collect_aliases(items: &[Item], out: &mut BTreeMap<String, Type>) {
@@ -179,13 +194,24 @@ fn push_if_bytes(
     }
 }
 
-fn is_u8(ty: &Type) -> bool {
+/// Prefix marking an alias of the byte element type in the alias set.
+const ELEM_ALIAS: &str = "elem:";
+
+/// A byte element: `u8`, `i8` (signed bytes carry a frame just as well), or a local alias
+/// of either.
+fn is_u8(ty: &Type, aliases: &BTreeSet<String>) -> bool {
     match ty {
         Type::Path(p) => {
-            p.qself.is_none() && p.path.segments.last().is_some_and(|s| s.ident == "u8")
+            p.qself.is_none()
+                && p.path.segments.last().is_some_and(|s| {
+                    s.ident == "u8"
+                        || s.ident == "i8"
+                        || (p.path.segments.len() == 1
+                            && aliases.contains(&format!("{ELEM_ALIAS}{}", s.ident)))
+                })
         }
-        Type::Group(g) => is_u8(&g.elem),
-        Type::Paren(p) => is_u8(&p.elem),
+        Type::Group(g) => is_u8(&g.elem, aliases),
+        Type::Paren(p) => is_u8(&p.elem, aliases),
         _ => false,
     }
 }
@@ -193,9 +219,9 @@ fn is_u8(ty: &Type) -> bool {
 /// If `ty` is or contains a byte buffer, a short description of the offending part.
 pub fn byte_buffer(ty: &Type, aliases: &BTreeSet<String>) -> Option<String> {
     match ty {
-        Type::Array(a) if is_u8(&a.elem) => Some("[u8; N]".into()),
+        Type::Array(a) if is_u8(&a.elem, aliases) => Some("[u8; N]".into()),
         Type::Array(a) => byte_buffer(&a.elem, aliases),
-        Type::Slice(s) if is_u8(&s.elem) => Some("[u8]".into()),
+        Type::Slice(s) if is_u8(&s.elem, aliases) => Some("[u8]".into()),
         Type::Slice(s) => byte_buffer(&s.elem, aliases),
         Type::Reference(r) => byte_buffer(&r.elem, aliases),
         Type::Ptr(p) => byte_buffer(&p.elem, aliases),
@@ -231,7 +257,7 @@ pub fn byte_buffer(ty: &Type, aliases: &BTreeSet<String>) -> Option<String> {
                         })
                         .collect();
                     if VEC_LIKE.contains(&seg.ident.to_string().as_str())
-                        && types.first().is_some_and(|t| is_u8(t))
+                        && types.first().is_some_and(|t| is_u8(t, aliases))
                     {
                         return Some(format!("{}<u8>", seg.ident));
                     }
@@ -298,6 +324,28 @@ mod tests {
             #[cfg(test)] mod tests { struct Fixture { buf: Vec<u8> } }
         "#;
         assert_eq!(paths(src), ["W.iq"]);
+    }
+
+    #[test]
+    fn only_exact_cfg_test_is_skipped() {
+        // `cfg(not(test))` and features containing "test" are compiled into real builds.
+        let src = r#"
+            #[cfg(not(test))] mod a { pub struct A { pub raw: Vec<u8> } }
+            #[cfg(feature = "attestation")] mod b { pub struct B { pub raw: [u8; 64] } }
+            #[cfg(any(test, feature = "x"))] mod c { pub struct C { pub raw: Vec<u8> } }
+            #[cfg(test)] mod tests { struct Fixture { buf: Vec<u8> } }
+        "#;
+        assert_eq!(paths(src), ["A.raw", "B.raw", "C.raw"]);
+    }
+
+    #[test]
+    fn byte_element_aliases_and_signed_bytes_count() {
+        let src = r#"
+            type Octet = u8;
+            type O2 = Octet;
+            pub struct A { a: Vec<Octet>, b: [O2; 32], c: heapless::Vec<i8, 256>, ok: i8 }
+        "#;
+        assert_eq!(paths(src), ["A.a", "A.b", "A.c"]);
     }
 
     #[test]

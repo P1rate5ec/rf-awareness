@@ -15,6 +15,7 @@ use crate::{Result, Store, StoreError, now_ns};
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct PersonalRecord {
     pub id: i64,
+    /// Observation time, clamped to the server receive time (the retention clock).
     pub ts_ns: i64,
     pub operator_id: Option<PersonalInfo<String>>,
     pub operator_position: Option<PersonalInfo<GeoPoint>>,

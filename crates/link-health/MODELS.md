@@ -86,14 +86,16 @@ Quantities from the vehicle log, medians over the episode's samples outside Good
 | Hopping link, LQ 35 to 93 % and down >= 5 points, SNR within 3 dB, no noise rise | narrowband +2.5, pulsed +1.0 | |
 | LQ dips at regular intervals (>= 4 dips, spacing CV <= 0.3, LQ std >= 10) | pulsed | +1.5 |
 | Nodes: sustained floor rise in the band | wideband | +2.5 |
+| Then, if a bursting emitter (pulsed rule below) is also detected in the band: the rise is shared instead | wideband +1.25, pulsed +1.25 | |
 | Nodes: floor rise that restarts (>= 4 reports, 70 % of them shorter than 0.7 of the gap) | pulsed | +3.5 |
 | Nodes: detections reporting a burst rate >= 0.1/s with duty <= 0.7 | pulsed | +3.5 |
 | Nodes: >= 5 detections whose centre keeps its direction in 70 % of steps and spans >= max(4 bandwidths, 2 MHz) | swept | +3.5 |
 | Nodes: >= 3 narrow (<= 2 MHz) detections at a steady centre covering half the episode | narrowband | +3.0 |
-| Nodes: noise-like wide detections | wideband | +1.0 |
+| Nodes: noise-like wide detections that are not bursting (burst rate < 0.1/s or duty > 0.7) | wideband | +1.0 |
 | Nodes: overlapping Wi-Fi channel >= 150 frames/s (only +1.0 if it was as busy before) | co-channel | +3.0 |
-| Nodes: >= 3 Wi-Fi-class detections | co-channel | +0.5 |
-| Nodes observing the band saw nothing | range or antenna | +1.0 |
+| Nodes: >= 3 Wi-Fi-class detections whose span covers the link's centre (any in the band for a hopping link) | co-channel | +3.0 (+1.0 if at least 2/3 as many per second in the pre-episode window) |
+| Nodes: otherwise >= 3 Wi-Fi-class detections in the band | co-channel | +0.5 |
+| Nodes observing the band saw nothing (no floor rise, no interferer, no busy or overlapping Wi-Fi) | range or antenna | +1.0 |
 | GNSS: interference indicator >= 80 or up >= 40 | GNSS interference | +2.0 |
 | GNSS: noise indicator up >= 20 % | GNSS interference | +1.0 |
 | GNSS: C/N0 down >= 4 dB | GNSS interference | +0.8 |
@@ -129,6 +131,20 @@ pulsed, co-channel, GNSS interference, GNSS loss without indicators, logs-only w
 and range. Each gets the intended class. These streams were written together with the
 rules, so this shows the rules do what they say, not that they are right about real
 interference.
+
+Change of 2026-12-19 (overlapping Wi-Fi detections, bursting detections no longer count
+as stationary wide noise, floor rise shared with a detected bursting emitter). Measured
+on the 15-minute platform demo (`mod-rf` test `link_health_demo_runs_end_to_end`, seed
+2027, default `Config`): accuracy while truly degraded 0.449 -> 0.667, overall 0.929 ->
+0.953; the range-only control case is unchanged in kind (0.979 overall, 0.972 degraded).
+Co-channel (5.8 GHz, where there are no Wi-Fi channel counters) went from "not
+determined" to co-channel, and the 50 Hz pulsed source from wideband to pulsed. Still
+wrong there: the 3 MHz narrowband source is wider than `narrow_bw_hz` (2 MHz) and is
+called wideband; the swept source aliases in the simulator's 1 s detection reports into
+a steady 1 MHz signal and is called narrowband; and 70 s of swept truth fall where the
+link loses more than 2 % of packets (the truth threshold) but its score stays Good. These
+rules were changed after looking at that demo, so the demo number is not an independent
+test; the new cases in `tests/scenarios.rs` only show the rules do what they say.
 
 ## 6. Evaluation (`eval::evaluate`)
 

@@ -6,7 +6,22 @@ use anyhow::Context;
 use globset::{Glob, GlobBuilder, GlobSet, GlobSetBuilder};
 
 /// Directories never descended into.
-const SKIP_DIRS: &[&str] = &["target", ".git", "node_modules", ".venv", "dist"];
+const SKIP_DIRS: &[&str] = &[".git", ".venv"];
+
+/// Skip a directory? `target` only when it is a Cargo build directory (`CACHEDIR.TAG`),
+/// `dist` / `node_modules` only next to a `package.json`. A source module that happens to
+/// be called `target` or `dist` (`src/dist/mod.rs`) is still scanned: skipping by name
+/// alone let any code placed there bypass R1/R4/R9.
+fn skip_dir(path: &Path, name: &str) -> bool {
+    match name {
+        n if SKIP_DIRS.contains(&n) => true,
+        "target" => path.join("CACHEDIR.TAG").is_file(),
+        "dist" | "node_modules" => path
+            .parent()
+            .is_some_and(|p| p.join("package.json").is_file()),
+        _ => false,
+    }
+}
 
 /// Build a glob set where `*` does not cross `/` and `**` does.
 pub fn globset(patterns: &[String]) -> anyhow::Result<GlobSet> {
@@ -43,7 +58,7 @@ pub fn files(root: &Path, include: &[String], exclude: &[String]) -> anyhow::Res
         .filter_entry(|e| {
             e.depth() == 0
                 || !(e.file_type().is_dir()
-                    && SKIP_DIRS.contains(&e.file_name().to_string_lossy().as_ref()))
+                    && skip_dir(e.path(), e.file_name().to_string_lossy().as_ref()))
         });
     for e in walker {
         let e = e.with_context(|| format!("walking {}", root.display()))?;
@@ -95,11 +110,28 @@ mod tests {
     fn skips_target_dirs() {
         let d = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(d.path().join("target/x")).unwrap();
+        std::fs::write(d.path().join("target/CACHEDIR.TAG"), "").unwrap();
         std::fs::create_dir_all(d.path().join("src")).unwrap();
         std::fs::write(d.path().join("target/x/a.rs"), "").unwrap();
         std::fs::write(d.path().join("src/b.rs"), "").unwrap();
         let f = files(d.path(), &["**/*.rs".into()], &[]).unwrap();
         let rels: Vec<_> = f.iter().map(|f| f.rel.as_str()).collect();
         assert_eq!(rels, ["src/b.rs"]);
+    }
+
+    #[test]
+    fn source_modules_named_like_build_dirs_are_scanned() {
+        let d = tempfile::tempdir().unwrap();
+        for dir in ["src/dist", "src/target", "src/node_modules", "web/dist"] {
+            std::fs::create_dir_all(d.path().join(dir)).unwrap();
+            std::fs::write(d.path().join(dir).join("m.rs"), "").unwrap();
+        }
+        std::fs::write(d.path().join("web/package.json"), "{}").unwrap();
+        let f = files(d.path(), &["**/*.rs".into()], &[]).unwrap();
+        let rels: Vec<_> = f.iter().map(|f| f.rel.as_str()).collect();
+        assert_eq!(
+            rels,
+            ["src/dist/m.rs", "src/node_modules/m.rs", "src/target/m.rs"]
+        );
     }
 }

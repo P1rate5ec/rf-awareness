@@ -72,10 +72,10 @@ pub fn tile_from_spectrogram(s: &Spectrogram) -> Tile {
             let mut sum = 0.0f32;
             let mut n = 0u32;
             for sr in r0..r1 {
-                for sc in c0..c1 {
-                    let v = s.db[sr * s.cols + sc];
+                let row = &s.db[sr * s.cols + c0..sr * s.cols + c1];
+                for (&v, &f) in row.iter().zip(&floor[c0..c1]) {
                     if v.is_finite() {
-                        sum += ((v - floor[sc]) / TILE_DYNAMIC_RANGE_DB).clamp(0.0, 1.0);
+                        sum += ((v - f) / TILE_DYNAMIC_RANGE_DB).clamp(0.0, 1.0);
                         n += 1;
                     }
                 }

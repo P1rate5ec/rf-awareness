@@ -125,3 +125,54 @@ fn sources_are_receive_only() {
     }
     assert!(checked >= 7);
 }
+
+/// R7: a capture is deleted once its 72 h deadline has passed, unless it is labelled
+/// own-drone or public-dataset; synthetic files and unreadable metadata are left alone.
+#[test]
+fn expired_captures_are_purged_after_72_hours() {
+    use sdr_source::sigmf::{SigmfWriter, WriterConfig};
+    use sdr_source::{SigmfMeta, purge_expired};
+
+    let dir = tempfile::tempdir().unwrap();
+    let policy = CapturePolicy::r7();
+    let plain = dir.path().join("plain");
+    let mut src = live_like(915_000_000, 2_400_000.0);
+    let meta = record(&mut src, &plain, DataType::Cu8, 1_000, &policy).unwrap();
+    let expires = meta.expires_ns().unwrap().unwrap();
+
+    let own = dir.path().join("own");
+    let permit = policy.check(915_000_000, 2_400_000.0, 0).unwrap();
+    let mut cfg = WriterConfig::new(DataType::Cu8, 2_400_000.0);
+    cfg.label = Some("own-drone".into());
+    let mut w = SigmfWriter::create_capture(&own, cfg, &permit, 0).unwrap();
+    w.write(&[sdr_source::Complex32::new(0.1, 0.1); 10])
+        .unwrap();
+    w.finish().unwrap();
+
+    let synth = dir.path().join("synth");
+    SigmfWriter::create_synthetic(&synth, WriterConfig::new(DataType::Cu8, 1e6), 1, 0)
+        .unwrap()
+        .finish()
+        .unwrap();
+    std::fs::write(dir.path().join("junk.sigmf-meta"), b"{ not json").unwrap();
+
+    // Before the deadline nothing is deleted (the own-drone file, created at t = 0, is
+    // already past its own deadline but is kept for its label).
+    let r = purge_expired(dir.path(), expires - 1).unwrap();
+    assert!(r.deleted.is_empty());
+    assert_eq!(r.kept_labelled, vec![sigmf_paths(&own).0]);
+    assert_eq!(r.errors.len(), 1);
+    assert!(sigmf_paths(&plain).1.exists());
+
+    // At the deadline the plain capture goes, the own-drone one (expired since t=72 h)
+    // is kept, the synthetic file has no deadline.
+    let r = purge_expired(dir.path(), expires).unwrap();
+    assert_eq!(r.deleted, vec![sigmf_paths(&plain).0]);
+    assert_eq!(r.kept_labelled, vec![sigmf_paths(&own).0]);
+    let (pm, pd) = sigmf_paths(&plain);
+    assert!(!pm.exists() && !pd.exists());
+    assert!(sigmf_paths(&own).1.exists());
+    assert!(sigmf_paths(&synth).1.exists());
+    assert!(SigmfMeta::read(sigmf_paths(&synth).0).is_ok());
+    assert!(dir.path().join("junk.sigmf-meta").exists());
+}

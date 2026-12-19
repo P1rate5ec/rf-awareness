@@ -199,7 +199,10 @@ impl Store {
                 "INSERT INTO personal_info (ts_ns, operator_id, op_lat_e7, op_lon_e7, op_alt_dm) \
                  VALUES (?, ?, ?, ?, ?) RETURNING id",
             )
-            .bind(ts_ns)
+            // Retention clock (R5): never later than the server's receive time, so a node
+            // clock that runs ahead (free-running, spoofed GNSS, bad NTP) cannot keep
+            // personal info past the 7-day limit.
+            .bind(ts_ns.min(received_ns))
             .bind(op_id)
             .bind(op_pos.map(|p| p.lat_e7))
             .bind(op_pos.map(|p| p.lon_e7))

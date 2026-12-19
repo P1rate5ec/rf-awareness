@@ -203,14 +203,19 @@ impl BurstSegmenter {
         assert_eq!(lin.len(), n);
         let mut done = Vec::new();
 
-        for k in 0..n {
-            let f = self.floor_lin[k];
-            let thr = if self.prev_on[k] {
+        for (((on, &p), &f), &was_on) in self
+            .on_now
+            .iter_mut()
+            .zip(lin)
+            .zip(&self.floor_lin)
+            .zip(&self.prev_on)
+        {
+            let thr = if was_on {
                 self.off_ratio
             } else {
                 self.on_ratio
             };
-            self.on_now[k] = lin[k] > f * thr;
+            *on = p > f * thr;
         }
         let cl: Vec<(usize, usize)> = clusters(&self.on_now, self.cfg.merge_gap_bins)
             .into_iter()
@@ -260,9 +265,14 @@ impl BurstSegmenter {
                 o.frames += 1;
                 o.misses = 0;
                 o.end_ns = t_ns + span_ns;
-                for k in 0..n {
-                    o.acc_p[k] += lin[k];
-                    o.acc_f[k] += self.floor_lin[k];
+                for ((ap, af), (&p, &f)) in o
+                    .acc_p
+                    .iter_mut()
+                    .zip(o.acc_f.iter_mut())
+                    .zip(lin.iter().zip(&self.floor_lin))
+                {
+                    *ap += p;
+                    *af += f;
                 }
                 for k in ext.0..=ext.1 {
                     o.on_cnt[k] += self.on_now[k] as u32;

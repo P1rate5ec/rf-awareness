@@ -216,3 +216,35 @@ proptest! {
         }
     }
 }
+
+/// Hostile metadata: a tiny sample rate and a late datetime push sample times past the
+/// end of u64. The reader must saturate, not panic or wrap.
+#[test]
+fn hostile_timing_metadata_does_not_panic() {
+    let dir = tempfile::tempdir().unwrap();
+    let base = dir.path().join("hostile");
+    let (mp, dp) = sigmf_paths(&base);
+    std::fs::write(
+        &mp,
+        r#"{"global": {"core:datatype": "cu8", "core:sample_rate": 1e-12, "core:version": "1.0.0"},
+            "captures": [
+              {"core:sample_start": 0, "core:frequency": 915e6, "core:datetime": "2500-01-01T00:00:00Z"},
+              {"core:sample_start": 3, "core:frequency": 916e6}
+            ]}"#,
+    )
+    .unwrap();
+    std::fs::write(&dp, [128u8; 20]).unwrap();
+    let mut r = SigmfReader::open(&base).unwrap();
+    let blocks = read_all(&mut r, 4);
+    assert_eq!(blocks.iter().map(|b| b.samples.len()).sum::<usize>(), 10);
+    assert!(blocks.iter().skip(1).all(|b| b.t0_ns == u64::MAX));
+}
+
+#[test]
+fn oversized_metadata_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().join("big.sigmf-meta");
+    let f = std::fs::File::create(&p).unwrap();
+    f.set_len(sdr_source::sigmf::MAX_META_BYTES + 1).unwrap();
+    assert!(SigmfMeta::read(&p).is_err());
+}

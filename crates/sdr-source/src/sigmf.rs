@@ -16,13 +16,14 @@
 //! [`SigmfWriter::create_capture`] (real receiver IQ; needs an R7
 //! [`CapturePermit`]).
 //!
+//! Expired captures are deleted by [`crate::retention::purge_expired`].
+//!
 //! TODO(phase1): `core:header_bytes` capture offsets, multi-file archives
-//! (`.sigmf` tar), `core:sha512` verification, memory-mapped data reads, and
-//! the nightly retention job that deletes expired captures.
+//! (`.sigmf` tar), `core:sha512` verification, memory-mapped data reads.
 
 use std::ffi::OsString;
 use std::fs::File;
-use std::io::{BufReader, BufWriter, Seek, SeekFrom, Write};
+use std::io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use num_complex::Complex32;
@@ -181,6 +182,9 @@ pub struct Annotation {
     pub extra: Map<String, Value>,
 }
 
+/// Largest `.sigmf-meta` file [`SigmfMeta::read`] accepts (64 MiB).
+pub const MAX_META_BYTES: u64 = 64 << 20;
+
 /// A whole `.sigmf-meta` document.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SigmfMeta {
@@ -193,9 +197,20 @@ pub struct SigmfMeta {
 
 impl SigmfMeta {
     /// Read and parse a `.sigmf-meta` file.
+    ///
+    /// Files larger than [`MAX_META_BYTES`] are refused before parsing, so an
+    /// untrusted recording cannot make the reader allocate without bound.
     pub fn read(path: impl AsRef<Path>) -> Result<Self> {
         let f = File::open(path)?;
-        Ok(serde_json::from_reader(BufReader::new(f))?)
+        let len = f.metadata()?.len();
+        if len > MAX_META_BYTES {
+            return Err(SourceError::Format(format!(
+                "metadata file is {len} bytes, more than the {MAX_META_BYTES} byte limit"
+            )));
+        }
+        Ok(serde_json::from_reader(BufReader::new(
+            f.take(MAX_META_BYTES),
+        ))?)
     }
 
     /// Write as pretty JSON.
@@ -309,7 +324,8 @@ impl SigmfReader {
             let t_base_ns = match &c.datetime {
                 Some(dt) => parse_ns(dt)?,
                 None => prev.map_or(0, |p| {
-                    p.t_base_ns + sample_offset_ns(c.sample_start - p.start, sample_rate)
+                    p.t_base_ns
+                        .saturating_add(sample_offset_ns(c.sample_start - p.start, sample_rate))
                 }),
             };
             segments.push(Segment {
@@ -399,7 +415,11 @@ impl IqSource for SigmfReader {
             return Ok(None);
         }
         let samples = self.datatype.decode(&self.buf[..got * bps]);
-        let t0_ns = seg.t_base_ns + sample_offset_ns(self.pos - seg.start, self.sample_rate);
+        // Saturating: a hostile `core:datetime` near the end of the u64 range or a
+        // tiny `core:sample_rate` must not panic (debug) or wrap (release).
+        let t0_ns = seg
+            .t_base_ns
+            .saturating_add(sample_offset_ns(self.pos - seg.start, self.sample_rate));
         self.pos += got as u64;
         Ok(Some(IqBlock {
             center_hz: seg.center_hz,
