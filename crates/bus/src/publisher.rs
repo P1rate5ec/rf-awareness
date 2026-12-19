@@ -180,11 +180,23 @@ impl Publisher {
         self.publish_on(env, Stream::for_event(&ev)).await
     }
 
-    /// Queue and publish an envelope on an explicit uplink stream.
+    /// Queue and publish an envelope on an explicit uplink stream. The stream must be the
+    /// one [`Stream::for_event`] picks for the envelope's event: the key decides which
+    /// subscribers may read it, and only `rid` is kept from read-only consumers (R5).
     pub async fn publish_on(&self, env: &Envelope, stream: Stream) -> Result<Dropped, BusError> {
         if !Stream::UPLINK.contains(&stream) {
             return Err(BusError::InvalidKey(format!(
                 "{} is not an uplink stream",
+                stream.as_str()
+            )));
+        }
+        let ev = env
+            .event()
+            .map_err(|_| BusError::Envelope(rfn_envelope::Error::Decode))?;
+        if Stream::for_event(&ev) != stream {
+            return Err(BusError::InvalidKey(format!(
+                "event belongs on {}, not {}",
+                Stream::for_event(&ev).as_str(),
                 stream.as_str()
             )));
         }

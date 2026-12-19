@@ -374,9 +374,17 @@ impl Envelope {
             payload: &self.payload,
         }
     }
-    /// Decode the payload as an `Event` (schema v1).
+    /// Decode the payload as an `Event` (schema v1). Does **not** verify the signature.
+    ///
+    /// Like `rfn_envelope::verify`, a payload with bytes after the event is rejected
+    /// (as [`postcard::Error::DeserializeBadEncoding`]): the payload must be exactly one
+    /// event, so two decoders can never disagree about what was signed.
     pub fn event(&self) -> Result<Event, postcard::Error> {
-        postcard::from_bytes(&self.payload)
+        let (ev, rest) = postcard::take_from_bytes::<Event>(&self.payload)?;
+        if !rest.is_empty() {
+            return Err(postcard::Error::DeserializeBadEncoding);
+        }
+        Ok(ev)
     }
 }
 
@@ -420,6 +428,39 @@ mod tests {
         let b = postcard::to_slice(&ev, &mut buf).unwrap();
         let back: Event = postcard::from_bytes(b).unwrap();
         assert_eq!(ev, back);
+    }
+
+    #[test]
+    fn envelope_event_rejects_trailing_bytes() {
+        let ev = Event::FloorRise(FloorRise {
+            band: Band::GnssL1,
+            baseline_cdb: -900,
+            current_cdb: -600,
+            duration_ms: 1200,
+        });
+        let mut buf = [0u8; 64];
+        let b = postcard::to_slice(&ev, &mut buf).unwrap();
+        let mut env = Envelope {
+            v: 1,
+            node: NodeId([1; 16]),
+            seq: 1,
+            ts: Timestamp {
+                unix_ns: 0,
+                quality: TimeQuality::Free,
+            },
+            schema: 1,
+            payload: Vec::from_slice(b).unwrap(),
+            sig: [0; 64],
+        };
+        assert_eq!(env.event().unwrap(), ev);
+        env.payload.push(0).unwrap();
+        assert_eq!(
+            env.event(),
+            Err(postcard::Error::DeserializeBadEncoding),
+            "trailing byte after the event must be rejected"
+        );
+        env.payload.clear();
+        assert!(env.event().is_err());
     }
 
     #[test]

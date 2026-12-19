@@ -210,6 +210,10 @@ pub enum IngestError {
     /// store should dedupe on (node, seq) before discarding it.
     #[error("replay: {0}")]
     Replay(#[from] ReplayError),
+    /// Signature valid, but the event was published on the wrong stream (e.g. a Remote ID
+    /// observation, which carries `PersonalInfo`, on `det`, which read-only subscribers see).
+    #[error("{event} event on stream {stream:?}")]
+    WrongStream { event: &'static str, stream: Stream },
 }
 
 /// Signature + replay checks for one site; records acks for verified envelopes.
@@ -234,7 +238,8 @@ impl Ingest {
         self.keys.remove(node);
     }
 
-    /// Verify and replay-check. Records the ack for any signature-valid envelope.
+    /// Verify, check the stream and replay-check. Records the ack for any signature-valid
+    /// envelope on its proper stream.
     pub fn process(&mut self, r: &Received, acker: Option<&Acker>) -> Result<Event, IngestError> {
         let env = &r.envelope;
         let key = self
@@ -242,10 +247,75 @@ impl Ingest {
             .get(&env.node)
             .ok_or(IngestError::UnknownNode(env.node))?;
         let ev = rfn_envelope::verify(env, key)?;
+        // The key expression is not covered by the signature and decides who may subscribe
+        // (readers see `det`/`psd`/`health` only): refuse events on the wrong stream.
+        let want = Stream::for_event(&ev);
+        if r.stream != want {
+            return Err(IngestError::WrongStream {
+                event: want.as_str(),
+                stream: r.stream,
+            });
+        }
         if let Some(a) = acker {
             a.record(env.node, env.seq);
         }
         self.replay.accept(env.node, env.seq)?;
         Ok(ev)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rfn_envelope::Signer;
+    use rfn_types::{
+        GeoPoint, PersonalInfo, RidObs, RidTransport, TimeQuality, Timestamp, UasIdType,
+    };
+
+    #[test]
+    fn ingest_refuses_event_on_wrong_stream() {
+        let node = NodeId([7; 16]);
+        let signer = Signer::from_seed([9; 32]);
+        let mut ingest = Ingest::new();
+        ingest.register(node, signer.verifying_key());
+        let rid = Event::RidObservation(RidObs {
+            transport: RidTransport::BleLegacy,
+            rssi_dbm: -60,
+            channel: 37,
+            uas_id_type: UasIdType::SerialNumber,
+            uas_id: "SER1".try_into().unwrap(),
+            ua_position: None,
+            speed_cms: None,
+            track_cdeg: None,
+            vertical_speed_cms: None,
+            operator_id: None,
+            operator_position: Some(PersonalInfo::new(GeoPoint {
+                lat_e7: 1,
+                lon_e7: 2,
+                alt_dm: None,
+            })),
+        });
+        let ts = Timestamp {
+            unix_ns: 1,
+            quality: TimeQuality::Ntp,
+        };
+        let env = signer.seal(node, 1, ts, &rid).unwrap();
+        // RID (personal info) smuggled onto `det`, which read-only subscribers receive.
+        let bad = Received {
+            node,
+            stream: Stream::Det,
+            envelope: env.clone(),
+        };
+        assert!(matches!(
+            ingest.process(&bad, None),
+            Err(IngestError::WrongStream { .. })
+        ));
+        // The refused envelope did not burn its seq: the correct stream still accepts it.
+        let good = Received {
+            node,
+            stream: Stream::Rid,
+            envelope: env,
+        };
+        assert_eq!(ingest.process(&good, None), Ok(rid));
     }
 }

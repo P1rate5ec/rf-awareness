@@ -118,6 +118,14 @@ pub fn check_manifest(
             }
         }
     }
+    // `[patch.<registry>]` and `[replace]` swap a dependency's source: a banned crate can
+    // hide behind an innocent name there (`serde = { git = ".../mcudeck" }`).
+    if let Some(patch) = doc.get("patch").and_then(|v| v.as_table()) {
+        tables.extend(patch.values().filter_map(|v| v.as_table()));
+    }
+    if let Some(x) = doc.get("replace").and_then(|v| v.as_table()) {
+        tables.push(x);
+    }
     let mut out = Vec::new();
     for table in tables {
         for (key, spec) in table {
@@ -185,6 +193,20 @@ source = "git+https://github.com/AryaKhaslana/mcudeck#abc"
             check_lockfile("Cargo.lock", lock, &list()).unwrap().len(),
             1
         );
+    }
+
+    #[test]
+    fn patch_and_replace_sections_are_checked() {
+        let m = r#"
+[patch.crates-io]
+serde = { git = "https://github.com/AryaKhaslana/mcudeck" }
+
+[replace]
+"log:0.4.0" = { git = "https://example.org/x/seify.git" }
+"#;
+        let v = check_manifest("Cargo.toml", m, &list()).unwrap();
+        let rules: Vec<_> = v.iter().map(|v| v.rule.as_str()).collect();
+        assert_eq!(rules, ["R8", "R4"], "{v:#?}");
     }
 
     #[test]

@@ -8,7 +8,7 @@
 //!   generic route to a customer's PTT gateway), and SMS/email sinks over stub traits.
 //!
 //! Receive-only system: no sink keys a radio or transmits RF (R4). Alert text never
-//! contains operator ID or location (R5); see [`sink`] for the one opt-in exception.
+//! contains operator ID or location (R5), and no sink ever sends personal information.
 
 pub mod config;
 pub mod engine;

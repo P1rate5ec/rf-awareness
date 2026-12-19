@@ -112,14 +112,25 @@ fn chan(channel: u8, fps: u32) -> Event {
 }
 
 fn det(center_hz: u64, bw_hz: u32, class: EmitterClass) -> Event {
+    det_timed(center_hz, bw_hz, class, 1_000_000, 0)
+}
+
+/// A detection with the detector's burst duration and burst rate (x100).
+fn det_timed(
+    center_hz: u64,
+    bw_hz: u32,
+    class: EmitterClass,
+    duration_us: u32,
+    burst_rate_x100: u16,
+) -> Event {
     Event::RfDetection(Detection {
         band: Band::Ism2400,
         center_hz,
         bandwidth_hz: bw_hz,
         power_cdb: -600,
         snr_cdb: 200,
-        duration_us: 1_000_000,
-        burst_rate_x100: 0,
+        duration_us,
+        burst_rate_x100,
         hopping: false,
         class,
         confidence_milli: 800,
@@ -146,6 +157,19 @@ enum Case {
     CoChannel,
     /// Extra 22 dB of path loss (antenna shadowed) with no interference.
     Shadow,
+    /// Wi-Fi-class detections on 2440 MHz (20 MHz wide) during the interference only;
+    /// no Wi-Fi channel counters.
+    WifiDetections,
+    /// The same detections, but on 2412 MHz, which does not overlap the link.
+    WifiDetectionsElsewhere,
+    /// Wi-Fi-class detections on 2440 MHz for the whole flight, interference only
+    /// from 60 to 120 s.
+    WifiDetectionsAlways,
+    /// 6 ms bursts 50 times a second over 40 MHz: faster than the telemetry and the
+    /// floor-rise detector, so the floor rise reads as sustained.
+    PulsedFast,
+    /// Continuous noise with wide noise-like detections and a sustained floor rise.
+    WidebandWithDetections,
 }
 
 struct Run {
@@ -156,8 +180,12 @@ struct Run {
 
 /// 180 s flight at 2 Hz. Interference cases are active from 60 s to 120 s.
 fn run_case(case: Case, with_nodes: bool, seed: u64) -> Run {
+    run_case_cfg(case, with_nodes, seed, Config::default())
+}
+
+fn run_case_cfg(case: Case, with_nodes: bool, seed: u64, cfg: Config) -> Run {
     let mut rng = Rng(seed);
-    let mut engine = Engine::new(Config::default(), if with_nodes { node() } else { vec![] });
+    let mut engine = Engine::new(cfg, if with_nodes { node() } else { vec![] });
     let mut out = Vec::new();
     let true_cause = match case {
         Case::Healthy => LinkCause::None,
@@ -166,7 +194,12 @@ fn run_case(case: Case, with_nodes: bool, seed: u64) -> Run {
         Case::Narrowband => LinkCause::NarrowbandInterferer,
         Case::Swept => LinkCause::SweptInterferer,
         Case::Pulsed => LinkCause::PulsedInterferer,
-        Case::CoChannel => LinkCause::CoChannelTraffic,
+        Case::CoChannel
+        | Case::WifiDetections
+        | Case::WifiDetectionsElsewhere
+        | Case::WifiDetectionsAlways => LinkCause::CoChannelTraffic,
+        Case::PulsedFast => LinkCause::PulsedInterferer,
+        Case::WidebandWithDetections => LinkCause::WidebandNoise,
     };
     let tp = |t_s: u64, cause| TruthPoint {
         t_unix_ns: T0 + t_s * NS,
@@ -197,9 +230,41 @@ fn run_case(case: Case, with_nodes: bool, seed: u64) -> Run {
                     engine.ingest(NODE, t, &chan(ch, fps.max(0) as u32));
                 }
             }
+            if whole_second && case == Case::WifiDetectionsAlways {
+                engine.ingest(NODE, t, &det(2_440_000_000, 20_000_000, EmitterClass::Wifi));
+            }
             if active {
                 let since = t_s - 60.0;
                 match case {
+                    Case::WifiDetections if whole_second => {
+                        engine.ingest(NODE, t, &det(2_440_000_000, 20_000_000, EmitterClass::Wifi));
+                    }
+                    Case::WifiDetectionsElsewhere if whole_second => {
+                        engine.ingest(NODE, t, &det(2_412_000_000, 20_000_000, EmitterClass::Wifi));
+                    }
+                    Case::PulsedFast | Case::WidebandWithDetections if whole_second => {
+                        if step % 10 == 0 {
+                            engine.ingest(NODE, t, &floor(Band::Ism2400, 20, (since * 1e3) as u32));
+                        }
+                        let d = if case == Case::PulsedFast {
+                            det_timed(
+                                2_440_000_000,
+                                40_000_000,
+                                EmitterClass::JammerLike,
+                                6_000,
+                                5_000,
+                            )
+                        } else {
+                            det_timed(
+                                2_441_000_000,
+                                80_000_000,
+                                EmitterClass::Noise,
+                                1_000_000,
+                                100,
+                            )
+                        };
+                        engine.ingest(NODE, t, &d);
+                    }
                     Case::Wideband if step % 10 == 0 => {
                         engine.ingest(NODE, t, &floor(Band::Ism2400, 20, (since * 1e3) as u32));
                     }
@@ -227,7 +292,15 @@ fn run_case(case: Case, with_nodes: bool, seed: u64) -> Run {
             interference_dbm: match case {
                 Case::Wideband if active => Some(-80.0),
                 Case::Swept if active => Some(-82.0),
-                Case::CoChannel if active => Some(-81.0),
+                Case::CoChannel
+                | Case::WifiDetections
+                | Case::WifiDetectionsElsewhere
+                | Case::WifiDetectionsAlways
+                    if active =>
+                {
+                    Some(-81.0)
+                }
+                Case::PulsedFast | Case::WidebandWithDetections if active => Some(-80.0),
                 _ => None,
             },
             blanking: match case {
@@ -673,4 +746,72 @@ fn failsafe_forces_lost() {
     s.failsafe = true;
     let h = engine.ingest(NODE, T0 + NS / 2, &Event::LinkTelemetry(s));
     assert_eq!(h[0].state, LinkState::Lost);
+}
+
+/// Co-channel traffic seen only as Wi-Fi-class detections (no channel counters, as in
+/// the 5.8 GHz band). Overlapping detections that start with the episode point to
+/// co-channel traffic; the same detections elsewhere in the band, or ones that were
+/// there all along, do not. Uses a fixed-frequency link so the overlap test matters.
+#[test]
+fn co_channel_from_wifi_detections() {
+    let fixed = || {
+        let mut c = Config::default();
+        c.attribution.hopping_links.clear();
+        c
+    };
+    let e = single_episode(&run_case_cfg(Case::WifiDetections, true, 7, fixed()));
+    check_interference_window(&e);
+    assert_eq!(e.likely_cause, LinkCause::CoChannelTraffic, "{e:#?}");
+    assert!(
+        e.evidence
+            .iter()
+            .any(|x| x.cause == LinkCause::CoChannelTraffic && x.weight == 3.0)
+    );
+    // Interference evidence present, so no "nothing seen" vote for range.
+    assert!(
+        !e.evidence
+            .iter()
+            .any(|x| x.cause == LinkCause::RangeOrAntenna && x.weight > 0.0)
+    );
+
+    let e = single_episode(&run_case_cfg(
+        Case::WifiDetectionsElsewhere,
+        true,
+        7,
+        fixed(),
+    ));
+    assert_ne!(e.likely_cause, LinkCause::CoChannelTraffic, "{e:#?}");
+    assert!(
+        !e.evidence
+            .iter()
+            .any(|x| x.cause == LinkCause::CoChannelTraffic && x.weight > 0.5)
+    );
+
+    let e = single_episode(&run_case_cfg(Case::WifiDetectionsAlways, true, 7, fixed()));
+    assert_ne!(e.likely_cause, LinkCause::CoChannelTraffic, "{e:#?}");
+    assert!(e.evidence.iter().any(|x| x.text.contains("about as many")));
+}
+
+/// A pulsed source faster than the floor-rise detector makes a sustained floor rise;
+/// with bursting detections in the band that rise no longer decides for wideband noise.
+/// Continuous wide detections with the same floor rise still give wideband noise.
+#[test]
+fn fast_pulsed_source_is_not_called_wideband() {
+    let e = single_episode(&run_case(Case::PulsedFast, true, 6));
+    check_interference_window(&e);
+    assert_eq!(e.likely_cause, LinkCause::PulsedInterferer, "{e:#?}");
+    assert!(
+        !e.evidence
+            .iter()
+            .any(|x| x.text.contains("noise-like detection"))
+    );
+
+    let e = single_episode(&run_case(Case::WidebandWithDetections, true, 6));
+    check_interference_window(&e);
+    assert_eq!(e.likely_cause, LinkCause::WidebandNoise, "{e:#?}");
+    assert!(
+        e.evidence
+            .iter()
+            .any(|x| x.text.contains("noise-like detection"))
+    );
 }

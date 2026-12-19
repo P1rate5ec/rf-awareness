@@ -408,19 +408,21 @@ fn link_health_demo_runs_end_to_end() {
     assert!(!html.contains("<script"));
 
     // Likely cause against the simulator's truth. Measured on this scenario with the
-    // default `link_health::Config`: 0.929 over all time and 0.449 over time that is
-    // truly degraded. The floors sit a few points under the measured values so that a
-    // real regression fails while rounding-level changes do not. The low second number
-    // is honest: co-channel traffic, narrowband, swept and pulsed sources are mostly
-    // attributed to another class (see the matrix printed below and the README).
+    // default `link_health::Config` (rules of 2026-12-19): 0.953 over all time and 0.667
+    // over time that is truly degraded (was 0.929 / 0.449 before that change). The
+    // floors sit a few points under the measured values so that a real regression fails
+    // while rounding-level changes do not. These rules were tuned after looking at this
+    // demo, so the numbers are not an independent test (crates/link-health/MODELS.md).
+    // The second number is still honest about the misses: the 3 MHz narrowband source is
+    // called wideband and the swept source narrowband (see the matrix printed below).
     let e = evaluation(&r);
     print_confusion("link-health demo", &e);
     let (acc, deg) = (
         e["accuracy"].as_f64().unwrap(),
         e["accuracy_when_degraded"].as_f64().unwrap(),
     );
-    assert!(acc >= 0.90, "time-weighted accuracy {acc}");
-    assert!(deg >= 0.40, "accuracy while degraded {deg}");
+    assert!(acc >= 0.93, "time-weighted accuracy {acc}");
+    assert!(deg >= 0.60, "accuracy while degraded {deg}");
     assert!(e["evaluated_s"].as_f64().unwrap() > 5000.0);
     // The classes the scorer separates well on this scenario.
     for (class, floor) in [

@@ -102,7 +102,40 @@ fn is_loopback_host(host: &str) -> bool {
             .is_ok_and(|ip| ip.is_loopback())
 }
 
+/// `scheme://authority` of an `Origin` header, reduced to the authority, so it can be
+/// compared with `Host`. `None` for `null` and anything that is not http(s).
+fn origin_authority(origin: &str) -> Option<&str> {
+    let rest = origin
+        .strip_prefix("http://")
+        .or_else(|| origin.strip_prefix("https://"))?;
+    Some(rest.trim_end_matches('/'))
+}
+
+/// True when the request carries an `Origin` header that names another site than the
+/// one it is addressed to. Browsers send `Origin` on every WebSocket handshake and on
+/// cross-origin requests, so this stops a page on another site from opening `/ws/sim`
+/// (WebSockets are not covered by the same-origin policy) or posting to the API.
+fn is_cross_origin(req: &Request) -> bool {
+    let Some(origin) = req.headers().get(header::ORIGIN) else {
+        return false;
+    };
+    let host = req
+        .headers()
+        .get(header::HOST)
+        .and_then(|h| h.to_str().ok());
+    match (origin.to_str().ok().and_then(origin_authority), host) {
+        (Some(o), Some(h)) => !o.eq_ignore_ascii_case(h),
+        _ => true,
+    }
+}
+
 async fn host_guard(State(st): State<AppState>, req: Request, next: Next) -> Response {
+    if is_cross_origin(&req) {
+        return json_error(
+            StatusCode::FORBIDDEN,
+            "requests from pages on another site are refused",
+        );
+    }
     if st.local_only
         && let Some(host) = req.headers().get(header::HOST)
         && !host.to_str().is_ok_and(is_loopback_host)

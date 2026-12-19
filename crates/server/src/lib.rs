@@ -8,6 +8,7 @@
 
 pub mod api;
 pub mod auth;
+pub mod bus_link;
 pub mod config;
 pub mod error;
 pub mod redact;
@@ -136,6 +137,7 @@ pub const CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self'; 
 pub fn router(state: AppState, static_dir: Option<PathBuf>) -> Router {
     Router::new()
         .merge(api::routes())
+        .merge(bus_link::routes())
         .route("/ws", axum::routing::get(ws::handler))
         .merge(api::static_routes(static_dir))
         .layer(SetResponseHeaderLayer::if_not_present(
@@ -178,13 +180,51 @@ pub async fn build_state(cfg: &Config) -> anyhow::Result<AppState> {
     Ok(AppState::new(store, Auth::new(&cfg.tokens)))
 }
 
-/// Run retention now and then every `interval`, forever.
-pub async fn retention_loop(store: Store, policy: RetentionPolicy, interval: Duration) {
+/// Run retention now and then every `interval`, forever. If `raw_iq_dir` is set, each
+/// run also deletes expired raw IQ captures there (R7, [`purge_raw_iq`]).
+pub async fn retention_loop(
+    store: Store,
+    policy: RetentionPolicy,
+    interval: Duration,
+    raw_iq_dir: Option<PathBuf>,
+) {
     let mut t = tokio::time::interval(interval);
     loop {
         t.tick().await;
-        if let Err(e) = store.run_retention(&policy, store::now_ns()).await {
+        let now = store::now_ns();
+        if let Err(e) = store.run_retention(&policy, now).await {
             tracing::error!(error = %e, "retention run failed");
         }
+        if let Some(dir) = raw_iq_dir.clone() {
+            // `now_ns` is never negative in practice; a pre-1970 clock purges nothing.
+            let now = u64::try_from(now).unwrap_or(0);
+            // Blocking file I/O: keep it off the async worker threads.
+            match tokio::task::spawn_blocking(move || purge_raw_iq(&dir, now)).await {
+                Ok(Ok(_)) => {}
+                Ok(Err(e)) => tracing::error!(error = %e, "raw IQ purge failed"),
+                Err(e) => tracing::error!(error = %e, "raw IQ purge task panicked"),
+            }
+        }
     }
+}
+
+/// R7: delete expired, unlabelled raw IQ captures in `dir`
+/// ([`sdr_source::retention::purge_expired`]) and log what happened.
+pub fn purge_raw_iq(
+    dir: &std::path::Path,
+    now_ns: u64,
+) -> std::io::Result<sdr_source::retention::PurgeReport> {
+    let report = sdr_source::retention::purge_expired(dir, now_ns)?;
+    if !report.deleted.is_empty() || !report.kept_labelled.is_empty() {
+        tracing::info!(
+            dir = %dir.display(),
+            deleted = report.deleted.len(),
+            kept_labelled = report.kept_labelled.len(),
+            "raw IQ retention (R7)"
+        );
+    }
+    for (path, err) in &report.errors {
+        tracing::warn!(path = %path.display(), error = %err, "raw IQ capture not purged; check it by hand");
+    }
+    Ok(report)
 }

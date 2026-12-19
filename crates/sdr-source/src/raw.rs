@@ -152,7 +152,10 @@ impl IqSource for RawFileSource {
             return Ok(None);
         }
         let samples = self.params.datatype.decode(&self.buf[..whole * bps]);
-        let t0_ns = self.params.t0_ns + sample_offset_ns(self.pos, self.params.sample_rate);
+        let t0_ns = self
+            .params
+            .t0_ns
+            .saturating_add(sample_offset_ns(self.pos, self.params.sample_rate));
         self.pos += whole as u64;
         Ok(Some(IqBlock {
             center_hz: self.params.center_hz,

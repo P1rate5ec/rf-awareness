@@ -1,8 +1,7 @@
 //! Event sinks: where simulated node events go.
 //!
-//! The simulator does not know about the bus or envelopes. The integrator wraps an
-//! [`EventSink`] that signs each event into an `rfn_types::Envelope` and publishes it
-//! over Zenoh (TODO(phase0 wk3): `BusSink` in the hub/bus integration).
+//! The simulator does not know about the bus or envelopes. `crate::bus_link` (feature
+//! `zenoh`) signs each event into an `rfn_types::Envelope` and publishes it over Zenoh.
 
 use std::collections::BTreeMap;
 use std::io::{self, BufRead, Write};

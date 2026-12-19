@@ -199,9 +199,39 @@ impl FlightPath {
     }
 }
 
+/// A drone position supplied from outside the scenario (for example by the simulation
+/// platform's `vehicles` module), in local metres. Held until replaced or cleared.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct External {
+    t_s: f64,
+    pos: Vec3,
+    vel: Vec3,
+    airborne: bool,
+}
+
+/// Longest time a supplied drone state is extrapolated along its velocity (s).
+pub const EXTERNAL_EXTRAPOLATE_MAX_S: f64 = 1.0;
+
+/// State of one drone supplied from outside the scenario, see
+/// [`Simulator::set_drone_state`]. Positions are WGS-84, altitude above mean sea level.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ExternalDroneState {
+    /// Simulation time of this state, seconds since t = 0.
+    pub t_s: f64,
+    pub lat: f64,
+    pub lon: f64,
+    pub alt_msl_m: f64,
+    /// Velocity east, north, up (m/s).
+    pub vel_enu_mps: [f64; 3],
+    /// Whether the drone is powered and emitting. `false` silences it, like before
+    /// its `start_s`.
+    pub airborne: bool,
+}
+
 struct DroneState {
     cfg: DroneCfg,
     path: FlightPath,
+    external: Option<External>,
     uas_id: HString<20>,
     operator_id: Option<HString<20>>,
     operator_pos: Option<GeoPoint>,
@@ -211,11 +241,23 @@ struct DroneState {
 
 impl DroneState {
     fn airborne(&self, t_s: f64) -> bool {
+        if let Some(x) = &self.external {
+            return x.airborne;
+        }
         let since = t_s - self.cfg.start_s;
         since >= 0.0
             && !(self.cfg.power_off_at_end && !self.path.looped && since > self.path.total_s)
     }
     fn state(&self, t_s: f64) -> (Vec3, Vec3) {
+        if let Some(x) = &self.external {
+            let dt = (t_s - x.t_s).clamp(-EXTERNAL_EXTRAPOLATE_MAX_S, EXTERNAL_EXTRAPOLATE_MAX_S);
+            let p = [
+                x.pos[0] + x.vel[0] * dt,
+                x.pos[1] + x.vel[1] * dt,
+                x.pos[2] + x.vel[2] * dt,
+            ];
+            return (p, x.vel);
+        }
         self.path.state((t_s - self.cfg.start_s).max(0.0))
     }
 }
@@ -384,6 +426,7 @@ impl Simulator {
                 });
                 DroneState {
                     path: FlightPath::new(&pts, d.loop_path),
+                    external: None,
                     uas_id: hstr(&d.uas_id),
                     operator_id: d.operator_id.as_deref().map(hstr),
                     operator_pos,
@@ -510,6 +553,60 @@ impl Simulator {
     /// Returns `false` if there is no such friendly vehicle.
     pub fn set_gnss_model(&mut self, vehicle: &str, model: Box<dyn GnssReceiverModel>) -> bool {
         self.ext.set_gnss_model(vehicle, model)
+    }
+
+    /// Drone ids in scenario order.
+    pub fn drone_ids(&self) -> Vec<String> {
+        self.drones.iter().map(|d| d.cfg.id.clone()).collect()
+    }
+
+    /// Drive drone `drone_id` from outside the scenario: from now on its position,
+    /// velocity and power state come from `s` (extrapolated along the velocity for at
+    /// most [`EXTERNAL_EXTRAPOLATE_MAX_S`] around `s.t_s`) instead of its waypoints.
+    /// Call again every step with the new state. Everything that uses the drone's
+    /// position (Remote ID, RF detections, friendly links, GNSS, truth) follows.
+    /// Returns `false` if there is no such drone or a value is not finite.
+    pub fn set_drone_state(&mut self, drone_id: &str, s: ExternalDroneState) -> bool {
+        let finite = [s.t_s, s.lat, s.lon, s.alt_msl_m]
+            .iter()
+            .chain(s.vel_enu_mps.iter())
+            .all(|v| v.is_finite());
+        if !finite {
+            return false;
+        }
+        let origin = self.origin;
+        let Some(d) = self.drones.iter_mut().find(|d| d.cfg.id == drone_id) else {
+            return false;
+        };
+        let (e, n) = geo::to_enu(
+            LatLon {
+                lat: origin.lat,
+                lon: origin.lon,
+            },
+            LatLon {
+                lat: s.lat,
+                lon: s.lon,
+            },
+        );
+        d.external = Some(External {
+            t_s: s.t_s,
+            pos: [e, n, s.alt_msl_m - origin.alt_m],
+            vel: s.vel_enu_mps,
+            airborne: s.airborne,
+        });
+        true
+    }
+
+    /// Return drone `drone_id` to its scenario waypoints. Returns `false` if there is
+    /// no such drone.
+    pub fn clear_drone_state(&mut self, drone_id: &str) -> bool {
+        match self.drones.iter_mut().find(|d| d.cfg.id == drone_id) {
+            Some(d) => {
+                d.external = None;
+                true
+            }
+            None => false,
+        }
     }
 
     /// Node ids under which ground control stations publish, in scenario order.

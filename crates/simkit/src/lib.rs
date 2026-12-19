@@ -132,6 +132,10 @@ fn d_true() -> bool {
     true
 }
 
+/// Longest scenario the engine accepts: ten years of simulated time. Keeps every
+/// millisecond count far from `u64` and `i64` overflow.
+pub const MAX_DURATION_S: f64 = 10.0 * 365.0 * 86_400.0;
+
 /// A platform scenario: the clock and the list of modules to run, in order.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Scenario {
@@ -177,8 +181,28 @@ impl Scenario {
         if !(self.sim.duration_s.is_finite() && self.sim.duration_s > 0.0) {
             return Err(bad("sim.duration_s must be positive"));
         }
+        if self.sim.duration_s > MAX_DURATION_S {
+            return Err(bad(
+                "sim.duration_s must be at most ten years (315360000 s)",
+            ));
+        }
         if self.sim.dt_ms == 0 || self.sim.frame_ms == 0 {
             return Err(bad("sim.dt_ms and sim.frame_ms must be at least 1"));
+        }
+        if self.sim.frame_ms > MAX_DURATION_S as u64 * 1000 {
+            return Err(bad("sim.frame_ms must be at most the longest duration"));
+        }
+        if !(self.sim.speed.is_finite() && self.sim.speed > 0.0) {
+            return Err(bad("sim.speed must be a number above zero"));
+        }
+        let o = &self.sim.origin;
+        if !(o.lat.is_finite() && (-90.0..=90.0).contains(&o.lat))
+            || !(o.lon.is_finite() && (-180.0..=180.0).contains(&o.lon))
+            || !(o.zoom.is_finite() && (0.0..=24.0).contains(&o.zoom))
+        {
+            return Err(bad(
+                "sim.origin needs lat in -90..=90, lon in -180..=180 and zoom in 0..=24",
+            ));
         }
         if self.sim.frame_ms % self.sim.dt_ms != 0 {
             return Err(bad("sim.frame_ms must be a multiple of sim.dt_ms"));
@@ -463,7 +487,7 @@ impl Engine {
             return Ok(None);
         }
         let sim = &self.scenario.sim;
-        self.t_ms += sim.dt_ms;
+        self.t_ms = self.t_ms.saturating_add(sim.dt_ms);
         let time = SimTime {
             t_ms: self.t_ms,
             dt_ms: sim.dt_ms,
@@ -594,6 +618,45 @@ extra = 5
         ));
         let bad = SC.replace("frame_ms = 1000", "frame_ms = 250");
         assert!(Scenario::from_toml_str(&bad, Path::new(".")).is_err());
+    }
+
+    #[test]
+    fn rejects_out_of_range_clock_and_origin() {
+        for (from, to) in [
+            ("duration_s = 3", "duration_s = 1e300"),
+            ("duration_s = 3", "duration_s = nan"),
+            ("duration_s = 3", "duration_s = -1"),
+            ("dt_ms = 100", "dt_ms = 0"),
+            ("frame_ms = 1000", "frame_ms = 9223372036854775807"),
+            ("duration_s = 3", "duration_s = 3\nspeed = 0"),
+            ("duration_s = 3", "duration_s = 3\nspeed = nan"),
+            (
+                "duration_s = 3",
+                "duration_s = 3\norigin = { lat = 91.0, lon = 0.0 }",
+            ),
+            (
+                "duration_s = 3",
+                "duration_s = 3\norigin = { lat = 0.0, lon = inf }",
+            ),
+            (
+                "duration_s = 3",
+                "duration_s = 3\norigin = { lat = 0.0, lon = 0.0, zoom = nan }",
+            ),
+            (
+                "duration_s = 3",
+                "duration_s = 3\nstart_utc = \"2027-01-15 14:00:00\"",
+            ),
+        ] {
+            let bad = SC.replace(from, to);
+            assert!(
+                Scenario::from_toml_str(&bad, Path::new(".")).is_err(),
+                "accepted {to}"
+            );
+        }
+        // The longest allowed duration still parses, and its millisecond count fits.
+        let ok = SC.replace("duration_s = 3", "duration_s = 315360000");
+        let sc = Scenario::from_toml_str(&ok, Path::new(".")).unwrap();
+        assert_eq!(sc.duration_ms(), 315_360_000_000);
     }
 
     #[test]

@@ -31,11 +31,70 @@ fn names_feature(entry: &str, banned: &str) -> bool {
     entry == banned || entry.rsplit_once('/').is_some_and(|(_, f)| f == banned)
 }
 
+/// Every dependency table of a manifest (plain, dev, build, workspace, per target).
+fn dep_tables(doc: &toml::Table) -> Vec<&toml::Table> {
+    let mut tables: Vec<&toml::Table> = Vec::new();
+    for t in DEP_TABLES {
+        if let Some(x) = doc.get(*t).and_then(|v| v.as_table()) {
+            tables.push(x);
+        }
+    }
+    if let Some(x) = doc
+        .get("workspace")
+        .and_then(|w| w.get("dependencies"))
+        .and_then(|v| v.as_table())
+    {
+        tables.push(x);
+    }
+    if let Some(targets) = doc.get("target").and_then(|v| v.as_table()) {
+        for (_, t) in targets {
+            for d in DEP_TABLES {
+                if let Some(x) = t.get(*d).and_then(|v| v.as_table()) {
+                    tables.push(x);
+                }
+            }
+        }
+    }
+    tables
+}
+
 /// Check one manifest.
 pub fn check_manifest(rel: &str, src: &str, banned: &[String]) -> anyhow::Result<Vec<Violation>> {
     let doc: toml::Table = toml::from_str(src).with_context(|| format!("parsing {rel}"))?;
     let mut out = Vec::new();
     let features = doc.get("features").and_then(|f| f.as_table());
+
+    // Optional dependencies declared with a listed feature: fine on their own, but not if
+    // `default` switches the dependency on (`dep:x`, the implicit feature `x`, or `x/f`).
+    let mut optional_banned: Vec<(String, String)> = Vec::new();
+    for table in dep_tables(&doc) {
+        for (dep, spec) in table {
+            if !spec
+                .get("optional")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false)
+            {
+                continue;
+            }
+            for e in spec
+                .get("features")
+                .and_then(|v| v.as_array())
+                .into_iter()
+                .flatten()
+                .filter_map(|v| v.as_str())
+            {
+                if let Some(b) = banned.iter().find(|b| names_feature(e, b)) {
+                    optional_banned.push((dep.clone(), b.clone()));
+                }
+            }
+        }
+    }
+    let activates = |entry: &str, dep: &str| {
+        entry == dep
+            || entry.strip_prefix("dep:") == Some(dep)
+            // `x/f` enables x; `x?/f` does not.
+            || entry.split_once('/').is_some_and(|(d, _)| d == dep)
+    };
 
     // Closure of `default` over this manifest's own features.
     if let Some(features) = features {
@@ -65,6 +124,18 @@ pub fn check_manifest(rel: &str, src: &str, banned: &[String]) -> anyhow::Result
                         format!("`{b}` is enabled by default{via}; it must stay opt-in until counsel signs off"),
                     ));
                 }
+                for (dep, b) in &optional_banned {
+                    if activates(e, dep) {
+                        out.push(Violation::new(
+                            "R3",
+                            rel,
+                            None,
+                            format!(
+                                "`{b}` is enabled by default through optional dependency `{dep}` (feature `{f}`); it must stay opt-in"
+                            ),
+                        ));
+                    }
+                }
                 if !e.contains('/') && !e.starts_with("dep:") {
                     stack.push(e.to_string());
                 }
@@ -73,29 +144,7 @@ pub fn check_manifest(rel: &str, src: &str, banned: &[String]) -> anyhow::Result
     }
 
     // Dependencies that switch the feature on for a dependency.
-    let mut tables: Vec<&toml::Table> = Vec::new();
-    for t in DEP_TABLES {
-        if let Some(x) = doc.get(*t).and_then(|v| v.as_table()) {
-            tables.push(x);
-        }
-    }
-    if let Some(x) = doc
-        .get("workspace")
-        .and_then(|w| w.get("dependencies"))
-        .and_then(|v| v.as_table())
-    {
-        tables.push(x);
-    }
-    if let Some(targets) = doc.get("target").and_then(|v| v.as_table()) {
-        for (_, t) in targets {
-            for d in DEP_TABLES {
-                if let Some(x) = t.get(*d).and_then(|v| v.as_table()) {
-                    tables.push(x);
-                }
-            }
-        }
-    }
-    for table in tables {
+    for table in dep_tables(&doc) {
         for (dep, spec) in table {
             let optional = spec
                 .get("optional")
@@ -180,6 +229,39 @@ other = { path = "../other", optional = true, features = ["proprietary-droneid"]
         let v = check_manifest("Cargo.toml", t, &banned()).unwrap();
         assert_eq!(v.len(), 1);
         assert!(v[0].message.contains("rid-codec"));
+    }
+
+    #[test]
+    fn optional_dependency_switched_on_by_default_fails() {
+        // Each of these turns on `decoder`, which carries the feature, from `default`.
+        for default in [r#"["dep:decoder"]"#, r#"["decoder"]"#, r#"["full"]"#] {
+            let t = format!(
+                r#"
+[features]
+default = {default}
+full = ["decoder/std"]
+
+[dependencies]
+decoder = {{ path = "../decoder", optional = true, features = ["proprietary-droneid"] }}
+"#
+            );
+            let v = check_manifest("Cargo.toml", &t, &banned()).unwrap();
+            assert_eq!(v.len(), 1, "{default}: {v:#?}");
+            assert!(v[0].message.contains("optional dependency `decoder`"));
+        }
+        // `decoder?/std` does not enable the dependency.
+        let t = r#"
+[features]
+default = ["decoder?/std"]
+
+[dependencies]
+decoder = { path = "../decoder", optional = true, features = ["proprietary-droneid"] }
+"#;
+        assert!(
+            check_manifest("Cargo.toml", t, &banned())
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[test]

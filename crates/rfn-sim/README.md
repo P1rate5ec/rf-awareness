@@ -36,6 +36,55 @@ Output is JSON lines, one event per line:
 `{"node":"<32 hex>","ts":{"unix_ns":..,"quality":"Pps"},"event":{"RidObservation":{..}}}`.
 Operator fields are written as `null` unless `--include-personal-info` is given.
 
+## Demo: simulated fleet -> Zenoh -> rfn-server
+
+`rfn-sim demo` publishes the simulated fleet's events to a running fusion server over
+the real bus crate (`crates/bus`, Zenoh): each event is sealed in a signed envelope
+(Ed25519) with its node's key, queued and published by `bus::Publisher` (client mode)
+on `rfn/v1/{site}/{node}/{stream}`, and removed from the queue when the server
+acknowledges it. The server (`rfn-server` with a `[bus]` section, see
+`crates/server/README.md`) verifies each envelope against the node's public key,
+stores it and feeds it to fusion; the tracks are served at `GET /api/tracks`.
+Localhost only unless mutual TLS is configured. Nothing is transmitted over a radio.
+
+From the repository root, in two terminals:
+
+```sh
+# 1. Write a server configuration for the scenario: one [[nodes]] entry per sensor node
+#    and ground station with the public half of its demonstration key, a [bus]
+#    section and two fresh random tokens (file mode 0600; the operator token is printed).
+cargo run -p rfn-sim -- demo --write-server-config rfn-demo.toml
+
+# 2. Terminal 1: the server (HTTP on 127.0.0.1:8080, Zenoh router on tcp/127.0.0.1:7447).
+cargo run -p server --bin rfn-server -- --config rfn-demo.toml
+
+# 3. Terminal 2: the fleet, ten times real time (or --fast).
+cargo run -p rfn-sim -- demo
+
+# 4. Tracks (operator token from rfn-demo.toml):
+curl -s -H "Authorization: Bearer <operator token>" http://127.0.0.1:8080/api/tracks
+```
+
+`demo` options: `[SCENARIO]` (default `scenarios/two-drones.toml`; use the same file in
+steps 1 and 3), `--connect` (`tcp/127.0.0.1:7447`), `--site` (`demo`), `--key-seed`
+(`1`), `--speed` (`10`), `--fast`, `--duration-s`, `--scenario-clock` (keep the
+scenario's own start time; by default event times start now), `--queue FILE` (offline
+queue on disk; default in memory), and for step 1 `--http-bind` (`127.0.0.1:8080`)
+and `--db` (`rfn-demo.sqlite`). With `--tls-ca`, `--tls-cert` and `--tls-key` the hub
+connects over mutual TLS to a `tls/` endpoint (certificates from `bus::pki`); without
+them only `tcp/` on a loopback address is accepted.
+
+Each run numbers its envelopes from the wall clock in microseconds, so repeated runs
+against the same server are not dropped as replays. The command waits up to 30 s for
+the server to acknowledge everything and fails if it does not (wrong key seed, site or
+endpoint). The node keys are **demonstration keys** derived from the key seed and the
+node id (`rfn_sim::bus_link::demo_signer`): they protect nothing.
+
+The demo needs the default cargo feature `zenoh`. Library users that only simulate
+(`mod-rf`, the platform) depend on `rfn-sim` with `default-features = false` and do
+not link Zenoh. Library API: `rfn_sim::bus_link::{server_config_toml, run_demo,
+demo_nodes, demo_signer}`; `crates/server/tests/zenoh_sim.rs` runs it end to end.
+
 ## Scenario format
 
 TOML; see the annotated files in `scenarios/`. Sections:
@@ -127,6 +176,7 @@ Link-health ground truth and seams (all for the current simulation time):
 | `sim.set_path_model(Box<dyn PathModel>)`, `sim.path_model()` | swap the propagation model (default `LogDistance`); used for every path |
 | `sim.set_gnss_model(vehicle, Box<dyn GnssReceiverModel>)` | swap the GNSS receiver model of one friendly vehicle |
 | `sim.gcs_node_ids()`, `sim.origin()` | GCS publisher ids; site origin |
+| `sim.set_drone_state(id, ExternalDroneState)`, `sim.clear_drone_state(id)`, `sim.drone_ids()` | drive a drone from outside the scenario (the platform's `vehicles` module): position, velocity and power state replace its waypoints, extrapolated along the velocity for at most 1 s; Remote ID, detections, friendly links, GNSS and truth follow |
 
 ## Tests
 
@@ -148,12 +198,10 @@ interference map, both model seams, and validation messages.
 
 ## TODO
 
-- TODO(phase0 wk3): encode observations through `rid-codec` into BLE / Wi-Fi frames;
-  bus sink that signs envelopes per node and publishes over Zenoh (integrator).
+- TODO(phase0 wk3): encode observations through `rid-codec` into BLE / Wi-Fi frames.
 - TODO(phase0 wk3): Wi-Fi Remote ID beacons counted in `ChannelStats`.
 - TODO(phase0 wk4): synthetic IQ per node per band; SigMF replay.
 - TODO(phase0 wk5): SDR detections of background Wi-Fi (class `Wifi`).
-- TODO(phase0 wk12): `demo` subcommand.
 - TODO(phase1): controller uplink as a separate emitter at the operator position;
   terrain / building attenuation; node outages and dropped events.
 - Link health: fading inside a reporting window, antenna patterns, adaptive

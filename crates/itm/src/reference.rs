@@ -1134,13 +1134,12 @@ pub fn longley_rice(
         // [ERL 79-ITS 67, Eqn 3.16a], in meters instead of km and with MIN() part below
         let mut d_0_meter = 0.04 * f_mhz * h_e_meter[0] * h_e_meter[1];
 
-        let d_1_meter;
-        if a_d0_db >= 0.0 {
+        let d_1_meter = if a_d0_db >= 0.0 {
             d_0_meter = min(d_0_meter, 0.5 * d_ml_meter); // other part of [ERL 79-ITS 67, Eqn 3.16a]
-            d_1_meter = d_0_meter + 0.25 * (d_ml_meter - d_0_meter); // [ERL 79-ITS 67, Eqn 3.16d]
+            d_0_meter + 0.25 * (d_ml_meter - d_0_meter) // [ERL 79-ITS 67, Eqn 3.16d]
         } else {
-            d_1_meter = max(-a_d0_db / m_d, 0.25 * d_ml_meter);
-        }
+            max(-a_d0_db / m_d, 0.25 * d_ml_meter)
+        };
 
         let a_1_db = line_of_sight_loss(
             d_1_meter,
@@ -1953,22 +1952,22 @@ pub fn variability(
     let y_s_temp =
         sigma_s.powi(2) + y_t.powi(2) / (7.8 + z_s.powi(2)) + y_l.powi(2) / (24.0 + z_s.powi(2)); // Part of [Algorithm, Eqn 5.11]
 
-    let y_r;
-    let y_s;
-    if mdvar_internal == SINGLE_MESSAGE_MODE {
-        y_r = 0.0;
-        y_s = (sigma_t.powi(2) + sigma_l.powi(2) + y_s_temp).sqrt() * z_s;
+    let (y_r, y_s) = if mdvar_internal == SINGLE_MESSAGE_MODE {
+        (
+            0.0,
+            (sigma_t.powi(2) + sigma_l.powi(2) + y_s_temp).sqrt() * z_s,
+        )
     } else if mdvar_internal == ACCIDENTAL_MODE {
-        y_r = y_t;
-        y_s = (sigma_l.powi(2) + y_s_temp).sqrt() * z_s;
+        (y_t, (sigma_l.powi(2) + y_s_temp).sqrt() * z_s)
     } else if mdvar_internal == MOBILE_MODE {
-        y_r = (sigma_t.powi(2) + sigma_l.powi(2)).sqrt() * z_t;
-        y_s = y_s_temp.sqrt() * z_s;
+        (
+            (sigma_t.powi(2) + sigma_l.powi(2)).sqrt() * z_t,
+            y_s_temp.sqrt() * z_s,
+        )
     } else {
         // BROADCAST_MODE
-        y_r = y_t + y_l;
-        y_s = y_s_temp.sqrt() * z_s;
-    }
+        (y_t + y_l, y_s_temp.sqrt() * z_s)
+    };
 
     let mut result = a_ref_db - v_med_db - y_r - y_s;
 

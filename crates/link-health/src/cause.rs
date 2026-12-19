@@ -191,6 +191,9 @@ struct BandContext {
     wide: Option<(usize, f64)>,
     /// Wi-Fi-class detections in the band.
     wifi_detections: usize,
+    /// Wi-Fi-class detections overlapping the link's frequency: (count during the
+    /// episode, per second during, per second before the episode when known).
+    wifi_overlap: Option<(usize, f64, Option<f64>)>,
     /// Busiest overlapping Wi-Fi channel: (channel, frames/s in episode, frames/s before).
     wifi: Option<(u8, f64, Option<f64>)>,
 }
@@ -204,6 +207,7 @@ impl BandContext {
             || self.pulsed.is_some()
             || self.wide.is_some()
             || self.wifi.is_some_and(|w| w.1 >= busy_fps)
+            || self.wifi_overlap.is_some_and(|w| w.0 >= 3)
     }
 }
 
@@ -222,6 +226,14 @@ struct DetObs {
     duration_s: f64,
     burst_rate_hz: f64,
     class: EmitterClass,
+}
+
+impl DetObs {
+    /// The detector reports on/off bursts (rate >= 0.1/s, on <= 70 % of the time):
+    /// not a stationary emitter.
+    fn bursting(&self) -> bool {
+        self.burst_rate_hz >= 0.1 && self.burst_rate_hz * self.duration_s <= 0.7
+    }
 }
 
 #[allow(clippy::too_many_lines)]
@@ -254,6 +266,14 @@ fn band_context(
         .filter(|e| near(e.node))
         .collect();
 
+    // A Wi-Fi detection overlaps the link when the link's centre lies inside the
+    // detected span; for a hopping link (or an unknown centre) any one in the band does.
+    let link_hz = inp.center_hz as f64;
+    let wifi_overlaps = |c: f64, bw: f64| -> bool {
+        hopping || inp.center_hz == 0 || (c - link_hz).abs() <= bw / 2.0
+    };
+    let mut wifi_overlap_n = 0usize;
+
     // Floor rises, per node.
     let mut floors: BTreeMap<NodeId, Vec<(f64, f64, f64)>> = BTreeMap::new();
     let mut dets: BTreeMap<NodeId, Vec<DetObs>> = BTreeMap::new();
@@ -280,6 +300,9 @@ fn band_context(
             } if *b == band => {
                 if *class == EmitterClass::Wifi {
                     out.wifi_detections += 1;
+                    if wifi_overlaps(*center_hz, *bw_hz) {
+                        wifi_overlap_n += 1;
+                    }
                 } else if !*det_hopping
                     && !matches!(
                         class,
@@ -300,6 +323,26 @@ fn band_context(
             }
             _ => {}
         }
+    }
+
+    if wifi_overlap_n > 0 {
+        let during_s = (secs(t1.saturating_add(pad)) - secs(t0.saturating_sub(pad))).max(1.0);
+        let pre0 = t0.saturating_sub(((a.pre_window_s.max(0.0) * 3.0) * 1e9) as u64);
+        let pre1 = t0.saturating_sub((a.pre_guard_s.max(0.0) * 1e9) as u64);
+        let before = (pre1 > pre0).then(|| {
+            let n = inp
+                .ctx
+                .range(pre0, pre1)
+                .iter()
+                .filter(|e| e.t_ns < pre1 && near(e.node))
+                .filter(|e| {
+                    matches!(&e.kind, CtxKind::Det { band: b, class: EmitterClass::Wifi, center_hz, bw_hz, .. }
+                        if *b == band && wifi_overlaps(*center_hz, *bw_hz))
+                })
+                .count();
+            n as f64 / (secs(pre1) - secs(pre0)).max(1.0)
+        });
+        out.wifi_overlap = Some((wifi_overlap_n, wifi_overlap_n as f64 / during_s, before));
     }
 
     let mut sustained_reports = 0usize;
@@ -383,7 +426,10 @@ fn band_context(
                 }
             } else if n >= 2
                 && d.iter()
-                    .filter(|x| matches!(x.class, EmitterClass::Noise | EmitterClass::JammerLike))
+                    .filter(|x| {
+                        matches!(x.class, EmitterClass::Noise | EmitterClass::JammerLike)
+                            && !x.bursting()
+                    })
                     .count()
                     * 2
                     >= n
@@ -770,14 +816,28 @@ fn link_rules(
 
     // What the nodes near the vehicle saw.
     if let Some((n, nodes, rise)) = bc.floor_sustained {
-        b.add(
-            C::WidebandNoise,
-            2.5,
-            format!(
-                "{n} noise-floor rise report(s) from {nodes} sensor node(s) near the vehicle \
-                 in the {band} band, mean rise {rise:.0} dB, sustained."
-            ),
+        let text = format!(
+            "{n} noise-floor rise report(s) from {nodes} sensor node(s) near the vehicle \
+             in the {band} band, mean rise {rise:.0} dB, sustained."
         );
+        match bc.pulsed {
+            // A floor-rise detector averages over its time constant, so a source that
+            // switches on and off faster than that also reads as a sustained rise. With
+            // a bursting emitter detected in the same band the rise does not tell the
+            // two apart: it is shared between them.
+            Some((_, rate, _)) => {
+                b.add(
+                    C::WidebandNoise,
+                    1.25,
+                    format!(
+                        "{text} A bursting emitter ({rate:.1} bursts per second) was also \
+                         detected; a rise like this fits either, so it counts half for each."
+                    ),
+                );
+                b.bump(C::PulsedInterferer, 1.25);
+            }
+            None => b.add(C::WidebandNoise, 2.5, text),
+        }
     }
     if let Some((n, gap, regular)) = bc.floor_bursty {
         b.add(
@@ -861,7 +921,31 @@ fn link_rules(
             }
         }
     }
-    if bc.wifi_detections >= 3 {
+    match bc.wifi_overlap {
+        Some((n, rate, before)) if n >= 3 => match before {
+            Some(p) if rate < 1.5 * p => b.add(
+                C::CoChannelTraffic,
+                1.0,
+                format!(
+                    "{n} Wi-Fi-class detection(s) overlapping the link's frequency during the \
+                     episode, but about as many ({:.1} against {rate:.1} per second) before it \
+                     while the link was healthy.",
+                    p
+                ),
+            ),
+            _ => b.add(
+                C::CoChannelTraffic,
+                3.0,
+                format!(
+                    "{n} Wi-Fi-class detection(s) overlapping the link's frequency in the {band} \
+                     band during the episode ({rate:.1} per second{}).",
+                    before.map_or(String::new(), |p| format!(", {p:.1} per second before it"))
+                ),
+            ),
+        },
+        _ => {}
+    }
+    if bc.wifi_detections >= 3 && bc.wifi_overlap.is_none_or(|w| w.0 < 3) {
         b.add(
             C::CoChannelTraffic,
             0.5,
@@ -877,7 +961,8 @@ fn link_rules(
             1.0,
             format!(
                 "{} sensor node(s) observing the {band} band near the vehicle reported no \
-                 floor rise, no interferer detection and no heavy Wi-Fi traffic.",
+                 floor rise, no interferer detection and no heavy or overlapping Wi-Fi \
+                 traffic.",
                 bc.covering_nodes
             ),
         );

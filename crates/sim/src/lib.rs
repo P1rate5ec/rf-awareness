@@ -29,6 +29,7 @@ pub fn registry() -> Registry {
         mod_rf::register(&mut reg);
         mod_signals::register(&mut reg);
         mod_world::register(&mut reg);
+        mod_nav::register(&mut reg);
     }
     reg
 }

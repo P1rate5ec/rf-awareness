@@ -1,0 +1,68 @@
+# Route planning over Ajax terrain around a no-fly polygon (kind `route-planner`,
+# crates/mod-nav).
+#
+# The planner keeps every airborne point at least `min_agl_m` above the terrain, under
+# `max_agl_m` above the terrain (and `max_alt_msl_m` when set), and `buffer_m` away from
+# each no-fly polygon. Each route is flown by a built-in kinematic vehicle and drawn on
+# the map as waypoints joined by `route` links; no-fly polygons are red rings.
+#
+# The no-fly polygon is an example for the demo, not real airspace. Terrain comes from the
+# tile cache when there is one, else the built-in fixture tiles, else synthetic hills
+# (labelled as not real). Nothing is downloaded during a run.
+
+[sim]
+id = "route-plan"
+title = "Route planning around a no-fly zone, Ajax"
+description = "Two drone routes planned over Ajax terrain: each keeps a minimum height above the terrain, stays under a maximum height and goes around an example no-fly polygon, then a simulated drone flies it."
+duration_s = 600
+dt_ms = 100
+frame_ms = 1000
+seed = 5
+start_utc = "2027-01-15T14:00:00Z"
+origin = { lat = 43.850, lon = -79.028, zoom = 13.5 }
+speed = 10.0
+
+[[module]]
+kind = "terrain"
+name = "terrain"
+fallback = "synthetic"
+rows = 64
+cols = 64
+box = { south = 43.82, west = -79.07, north = 43.88, east = -78.99 }
+
+[[module]]
+kind = "route-planner"
+name = "nav"
+min_agl_m = 30.0          # lowest height above terrain on the airborne part
+cruise_agl_m = 60.0       # preferred height above terrain
+max_agl_m = 120.0         # highest height above terrain
+# max_alt_msl_m = 250.0   # optional ceiling above mean sea level
+buffer_m = 30.0           # distance kept from every no-fly polygon
+grid_m = 20.0             # search grid cell
+margin_m = 800.0          # search area: box around both ends grown by this much
+cruise_speed_mps = 10.0
+max_climb_mps = 3.0
+max_descent_mps = 2.0
+
+[[module.no_fly]]
+id = "example-zone"
+name = "Example no-fly zone"
+points = [
+  [43.8440, -79.0330],
+  [43.8440, -79.0230],
+  [43.8540, -79.0210],
+  [43.8560, -79.0300],
+]
+
+[[module.route]]
+id = "nav1"
+label = "South-west to north-east"
+from = { lat = 43.8400, lon = -79.0420, label = "pad A" }
+to = { lat = 43.8580, lon = -79.0120, label = "pad B" }
+
+[[module.route]]
+id = "nav2"
+label = "West to east"
+from = { lat = 43.8500, lon = -79.0450, label = "pad C" }
+to = { lat = 43.8480, lon = -79.0100, label = "pad D" }
+start_s = 30.0

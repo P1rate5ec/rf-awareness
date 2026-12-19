@@ -32,10 +32,15 @@
 //! println!("{} events", sink.events.len());
 //! ```
 //!
+//! With the default feature `zenoh`, `bus_link` signs every event into an envelope
+//! per node and publishes it over the real bus to `rfn-server` (`rfn-sim demo`).
+//!
 //! TODO(phase0 wk3): `rid-codec` encode of each observation into BLE/Wi-Fi transport
-//! frames, and a bus sink that signs envelopes per node and publishes over Zenoh.
+//! frames.
 //! TODO(phase0 wk4): synthetic IQ per node per band for the DSP pipeline.
 
+#[cfg(feature = "zenoh")]
+pub mod bus_link;
 pub mod geo;
 pub mod gnss;
 pub mod interferer;
@@ -54,7 +59,7 @@ pub use link::{
 pub use propagation::{LogDistance, PathModel};
 pub use scenario::{BandName, InterfererKind};
 pub use scenario::{Issue, Scenario, ScenarioError, parse_node_id};
-pub use sim::{DroneTruth, GridSpec, InterferenceGrid, Simulator};
+pub use sim::{DroneTruth, ExternalDroneState, GridSpec, InterferenceGrid, Simulator};
 pub use sink::{
     EventSink, JsonLine, JsonlSink, SimEvent, StatsSink, StreamHasher, VecSink, event_kind,
     read_jsonl, redact_personal,

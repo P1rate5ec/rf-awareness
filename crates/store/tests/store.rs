@@ -227,6 +227,68 @@ async fn retention_removes_old_rows_and_keeps_new_ones() {
 }
 
 #[tokio::test]
+async fn personal_info_retention_ignores_future_node_clock() {
+    // A node whose clock runs a year ahead must not keep personal info past 7 days.
+    let (s, _d) = store().await;
+    let received = NOW - 8 * DAY_NS;
+    let future = NOW + 365 * DAY_NS;
+    s.insert_event(NODE, 1, ts(future), &rid(true), received)
+        .await
+        .unwrap();
+    let rep = s
+        .run_retention(&RetentionPolicy::default(), NOW)
+        .await
+        .unwrap();
+    assert_eq!(
+        rep.personal_info, 1,
+        "8-day-old personal info must be deleted"
+    );
+    assert!(
+        s.rid_observations_since(0, 10)
+            .await
+            .unwrap()
+            .iter()
+            .all(|r| r.personal_info_id.is_none())
+    );
+}
+
+#[tokio::test]
+async fn all_tables_retention_ignores_future_node_clock() {
+    // Events, detections and RID observations from a node whose clock runs a year ahead
+    // expire by server receive time, not by the node's timestamp.
+    let (s, _d) = store().await;
+    let received = NOW - 31 * DAY_NS;
+    let future = NOW + 365 * DAY_NS;
+    s.insert_event(NODE, 1, ts(future), &rid(false), received)
+        .await
+        .unwrap();
+    let stored = match s
+        .insert_event(NODE, 2, ts(future), &det(), received)
+        .await
+        .unwrap()
+    {
+        InsertOutcome::Inserted(e) => e,
+        InsertOutcome::Duplicate => panic!("not a duplicate"),
+    };
+    assert_eq!(stored.ts_ns, received, "row time clamped to receive time");
+    // A node clock that runs behind keeps its own (earlier) time.
+    s.insert_event(NODE, 3, ts(NOW - DAY_NS), &det(), NOW)
+        .await
+        .unwrap();
+    let rep = s
+        .run_retention(&RetentionPolicy::default(), NOW)
+        .await
+        .unwrap();
+    assert_eq!(rep.events, 2);
+    assert_eq!(rep.detections, 1);
+    assert_eq!(rep.rid_observations, 1);
+    assert!(s.rid_observations_since(0, 10).await.unwrap().is_empty());
+    let dets = s.detections_since(0, 10).await.unwrap();
+    assert_eq!(dets.len(), 1);
+    assert_eq!(dets[0].ts_ns, NOW - DAY_NS);
+}
+
+#[tokio::test]
 async fn audit_chain_detects_a_tampered_row() {
     let (s, _d) = store().await;
     for i in 0..5 {

@@ -23,6 +23,8 @@ Use the release build. Scenario format and how to add a module:
 | `everything.toml` | All module families in one run over Ajax |
 | `rf-awareness.toml` | Our system end to end: drones, receive-only nodes, signed events, fusion, alerts, link health, report |
 | `rf-range-only.toml` | Control case with no interference |
+| `rf-vehicles.toml` | An RF drone that flies the `vehicles` module's trajectory (`follow_vehicle`) |
+| `route-plan.toml` | Route planner module: two routes over Ajax terrain around an example no-fly zone |
 | `world-terrain.toml` | Real terrain and line-of-sight planning around Ajax |
 | `vehicles-demo.toml` | Vehicles flown from a drone build, with a cold battery |
 | `signals-earth.toml` | Point-to-point over terrain, LoRa network, HF, GNSS |
@@ -50,21 +52,39 @@ Use the release build. Scenario format and how to add a module:
 
 ## Link health: honest score
 
-On the 15-minute demo the likely cause matched the truth 93% of the time overall, but
-only 33% to 45% of the time while a link was actually degraded. It finds range or antenna
-faults, wideband noise and GNSS degradation well. It confuses narrowband and pulsed
-sources with wideband noise, misses swept sources, and reports co-channel traffic as
-"not determined". The rules are untuned and have never seen a real log.
+On the 15-minute demo (`rf-awareness.toml`, seed 2027, default settings) the likely
+cause matched the truth 95% of the time overall (0.953) and 67% of the time while a link
+was actually degraded (0.667, up from 0.449 before the rule changes of 2026-12-19). Those
+rules were tuned after looking at this demo, so these numbers are **not an independent
+test**; see [crates/link-health/MODELS.md](../crates/link-health/MODELS.md). It finds
+range or antenna faults, wideband noise, GNSS degradation, co-channel traffic and the
+pulsed source. It still calls the 3 MHz narrowband source wideband and the swept source
+narrowband. The rules have never seen a real log.
+
+## Safety limits on `sim serve` and scenarios
+
+- `sim serve` refuses requests whose `Origin` header names another site (HTTP 403), so
+  a page on another website cannot open the `/ws/sim` WebSocket or post to the API.
+- A scenario's `duration_s` is capped at ten years (315 360 000 s); longer runs are
+  refused when the scenario is loaded.
+
+## Fixed since the last status
+
+- `cargo clippy -p dsp --all-targets -- -D warnings` is clean again.
+- Fusion no longer matches the unknown 900 MHz drone to a friendly Remote ID track:
+  Remote ID to emitter matching is now one-to-one per link class.
 
 ## Known problems
 
-- Fusion matches the unknown 900 MHz drone to a friendly Remote ID track, so it is
-  flagged as "without Remote ID" late, and a friendly control link is falsely flagged once.
+- Fusion: a second drone's video emitter can still be matched to a nearby friendly
+  drone that has no video emitter of its own (see
+  [crates/fusion/README.md](../crates/fusion/README.md)).
 - The online map layers (OpenStreetMap, hillshade, 3D terrain) could not be tested in
   the build environment because tile servers were blocked there.
-- The in-simulation message bus is in-process. Zenoh is not exercised by the simulation.
+- The platform's in-simulation bus is still in-process. Zenoh is exercised by `rfn-sim demo`
+  driving the real server (`crates/server/tests/zenoh_sim.rs`), not by `sim serve`.
 - ESP32 node firmware does not run in the simulation. No open emulator supports it.
-- `cargo clippy` fails in the older `dsp` crate on two lints. Not touched here.
 - ADR 0003 adds the first R4 allow-list entry and needs the founder's review.
-- Vehicles from the `vehicles` module and drones in `rf-awareness` are separate. The RF
-  drones still follow their own waypoints.
+- RF drones follow their own waypoints unless the scenario sets `follow_vehicle`
+  (see `rf-vehicles.toml`). The route planner (`mod-nav`) flies its own drone; the
+  `vehicles` module cannot yet take a planned route at runtime.

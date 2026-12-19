@@ -14,7 +14,10 @@ no database. The server feeds in verified events and gets `TrackUpdate`s back.
   uncertainty radius (single node: `single_node_radius_m`; several: furthest node + margin).
 - **RID correlation**: an emitter matches a RID track active within `rid_correlation_window_s`
   whose position lies inside the emitter's uncertainty circle. With 2+ nodes the match is
-  `Probable`; with one node it is `Possible` (weak, labelled as such).
+  `Probable`; with one node it is `Possible` (weak, labelled as such). Assignment is one-to-one
+  per link class: a RID track explains at most one `DroneControl` and one `DroneVideo` emitter,
+  and the emitter that already holds (or last held) the match keeps it. A second drone-like
+  emitter of the same class near a RID drone is therefore a separate, non-cooperative source.
   `Track::is_non_cooperative()` = confirmed drone-like emitter with no match: the
   "drone without Remote ID" condition.
 - **Lifecycle**: `Tentative -> Confirmed -> Coasting -> Dropped`, timeouts in `LifecycleConfig`
@@ -46,7 +49,8 @@ let view = redact_for_role(&update.track, Role::Operator).value; // serialisable
 ## Limits / TODO
 
 - TODO(phase1): separate two simultaneous emitters on the same band/class (hop signature,
-  centre frequency); one-to-one RID <-> emitter assignment.
+  centre frequency). A second drone's *video* emitter can still be matched to a nearby RID
+  drone that has no video emitter of its own (single-node, `Possible`).
 - TODO(phase1): RID messages without a UAS ID are ignored.
 - RSSI centroid is coarse by design; multi-node geolocation (TDOA) is Phase 3.
 

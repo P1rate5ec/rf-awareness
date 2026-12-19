@@ -25,6 +25,16 @@ anyhow = { workspace = true }
 sha2 = "0.11"
 clap = { version = "4", features = ["derive"] }
 tokio = { workspace = true }
+# Feature `zenoh`: publish the simulated fleet's signed envelopes over the real bus.
+bus = { path = "../bus", optional = true }
+rfn-envelope = { path = "../rfn-envelope", features = ["std"], optional = true }
+getrandom = { version = "0.3", optional = true }
+
+[features]
+# On by default so that `cargo run -p rfn-sim -- demo` works. Library users that only
+# simulate (mod-rf, the platform) turn it off with `default-features = false`.
+default = ["zenoh"]
+zenoh = ["dep:bus", "dep:rfn-envelope", "dep:getrandom"]
 
 [lints]
 workspace = true

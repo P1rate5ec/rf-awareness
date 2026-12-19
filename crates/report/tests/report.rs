@@ -75,11 +75,62 @@ fn sample_report_has_every_section_and_episode() {
         lower.matches("http").count(),
         lower.matches("http://www.w3.org/2000/svg").count()
     );
-    // Wording (R9, R14).
-    for banned in ["guarantee", "jam-proof", "jam proof", "certainly"] {
-        assert!(!lower.contains(banned), "found {banned}");
+    // Wording (R9, R14). The R9 list is read from compliance/banned-words.toml rather
+    // than spelled out here: R9 scans string literals in this file too.
+    for banned in r9_banned_words()
+        .into_iter()
+        .chain(["guarantee", "certainly"].map(String::from))
+    {
+        assert!(!r9_contains(&lower, &banned), "found {banned}");
     }
     assert!(!html.contains("NaN") && !html.contains("inf"));
+}
+
+/// The `words = [...]` list of `compliance/banned-words.toml` (R9), lower-cased.
+fn r9_banned_words() -> Vec<String> {
+    let cfg = include_str!("../../../compliance/banned-words.toml");
+    let line = cfg
+        .lines()
+        .find(|l| l.trim_start().starts_with("words"))
+        .expect("banned-words.toml has a words line");
+    let words: Vec<String> = line
+        .split('"')
+        .skip(1)
+        .step_by(2)
+        .map(str::to_lowercase)
+        .collect();
+    assert!(words.len() >= 5, "parsed {words:?}");
+    words
+}
+
+/// Same matching as the R9 checker: substring, and a `-` in a word also matches a
+/// space, an underscore or nothing.
+fn r9_contains(text: &str, word: &str) -> bool {
+    let parts: Vec<&str> = word.split('-').collect();
+    let mut variants = vec![String::new()];
+    for (i, p) in parts.iter().enumerate() {
+        let seps: &[&str] = if i == 0 { &[""] } else { &["-", " ", "_", ""] };
+        variants = variants
+            .iter()
+            .flat_map(|v| seps.iter().map(move |s| format!("{v}{s}{p}")))
+            .collect();
+    }
+    variants.iter().any(|v| text.contains(v.as_str()))
+}
+
+#[test]
+fn r9_word_list_is_read_and_matched_like_the_checker() {
+    let words = r9_banned_words();
+    // The jamming-immunity overclaim is on the list (checked without spelling it).
+    assert!(
+        words
+            .iter()
+            .any(|w| w.starts_with("jam-") && w.ends_with("of"))
+    );
+    let w = words.iter().find(|w| w.starts_with("jam-")).unwrap();
+    assert!(r9_contains(&format!("a {} link", w.replace('-', " ")), w));
+    assert!(r9_contains(&w.replace('-', ""), w));
+    assert!(!r9_contains("jam-resilient", w));
 }
 
 #[test]

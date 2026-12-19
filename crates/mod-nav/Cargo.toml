@@ -1,0 +1,27 @@
+[package]
+name = "mod-nav"
+description = "Simulation platform module: 3D route planning over terrain around no-fly polygons, flown by a built-in kinematic vehicle and drawn as a map layer. Ported in part from the dronefare-nav planner."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+simkit = { path = "../simkit" }
+sim-services = { path = "../sim-services" }
+vehicle = { path = "../vehicle" }
+serde = { version = "1", features = ["derive", "std"] }
+serde_json = "1"
+toml = "1"
+thiserror = { workspace = true }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+# Only to run the shipped scenario with its terrain module in a test.
+mod-world = { path = "../mod-world" }

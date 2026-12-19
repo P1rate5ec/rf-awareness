@@ -25,24 +25,118 @@ pub fn check_source(root: &Path, cfg: &TxApisConfig) -> anyhow::Result<Vec<Viola
     let allow: Vec<String> = cfg.allow.iter().map(|a| a.path.clone()).collect();
     let allow = globset(&allow)?;
     let mut out = Vec::new();
-    for f in files(root, &cfg.scan, &cfg.exclude)? {
-        if allow.is_match(&f.rel) {
-            continue;
-        }
-        let src = std::fs::read_to_string(&f.abs).with_context(|| format!("reading {}", f.rel))?;
-        match banned_idents(&src, &cfg.identifiers) {
-            Ok(hits) => out.extend(hits.into_iter().map(|(id, line)| {
-                Violation::new(
+    let found = files(root, &cfg.scan, &cfg.exclude)?;
+    let mut seen: std::collections::BTreeSet<std::path::PathBuf> = found
+        .iter()
+        .filter_map(|f| std::fs::canonicalize(&f.abs).ok())
+        .collect();
+    let croot = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+    // (absolute path, path shown in reports, included from, allow-listed). Allow-listed
+    // files are not reported, but what they pull in is.
+    let mut queue: Vec<(std::path::PathBuf, String, Option<String>, bool)> = found
+        .into_iter()
+        .map(|f| {
+            let allowed = allow.is_match(&f.rel);
+            (f.abs, f.rel, None, allowed)
+        })
+        .collect();
+    while let Some((abs, rel, via, allowed)) = queue.pop() {
+        let src = std::fs::read_to_string(&abs).with_context(|| format!("reading {rel}"))?;
+        let ts = match TokenStream::from_str(&src) {
+            Ok(ts) => ts,
+            Err(e) => {
+                out.push(Violation::new(
                     "R4",
-                    &f.rel,
-                    line,
-                    format!("transmit API `{id}`: the system is receive-only; SDR access goes through sdr-source (rx only)"),
-                )
-            })),
-            Err(e) => out.push(Violation::new("R4", &f.rel, None, format!("cannot tokenise: {e}"))),
+                    &rel,
+                    None,
+                    format!("cannot tokenise: {e}"),
+                ));
+                continue;
+            }
+        };
+        let mut hits = Vec::new();
+        if !allowed {
+            walk(ts.clone(), &cfg.identifiers, &mut hits);
+        }
+        let via_note = via
+            .as_ref()
+            .map(|v| format!(" (pulled in by `#[path]`/`include!` from {v})"))
+            .unwrap_or_default();
+        out.extend(hits.into_iter().map(|(id, line)| {
+            Violation::new(
+                "R4",
+                &rel,
+                line,
+                format!("transmit API `{id}`: the system is receive-only; SDR access goes through sdr-source (rx only){via_note}"),
+            )
+        }));
+        // Files compiled in through `#[path = ".."]` or `include!("..")` are scanned too,
+        // wherever they live (outside `scan`, in an excluded or skipped directory).
+        let dir = abs.parent().map(Path::to_path_buf).unwrap_or_default();
+        for target in included_paths(ts) {
+            let p = dir.join(&target);
+            let Ok(canon) = std::fs::canonicalize(&p) else {
+                continue;
+            };
+            if canon.is_file() && seen.insert(canon.clone()) {
+                let shown = crate::walk::rel_path(&croot, &canon);
+                let allowed = allow.is_match(&shown);
+                queue.push((canon, shown, Some(rel.clone()), allowed));
+            }
         }
     }
+    out.sort_by(|a, b| (&a.path, a.line).cmp(&(&b.path, b.line)));
     Ok(out)
+}
+
+/// Paths named by `#[path = "..."]` attributes and `include!("...")` invocations.
+fn included_paths(ts: TokenStream) -> Vec<String> {
+    fn lit_str(t: &TokenTree) -> Option<String> {
+        let TokenTree::Literal(l) = t else {
+            return None;
+        };
+        let s = l.to_string();
+        let s = s.strip_prefix('"')?.strip_suffix('"')?;
+        Some(s.replace("\\\\", "\\"))
+    }
+    fn go(ts: TokenStream, attr: bool, out: &mut Vec<String>) {
+        let toks: Vec<TokenTree> = ts.into_iter().collect();
+        for (i, t) in toks.iter().enumerate() {
+            match t {
+                // `#[path = "x"]`: first token of an attribute.
+                TokenTree::Ident(id) if attr && i == 0 && *id == "path" => {
+                    if let (Some(TokenTree::Punct(p)), Some(l)) = (toks.get(i + 1), toks.get(i + 2))
+                        && p.as_char() == '='
+                        && let Some(s) = lit_str(l)
+                    {
+                        out.push(s);
+                    }
+                }
+                // `include!("x")`.
+                TokenTree::Ident(id) if *id == "include" => {
+                    if let (Some(TokenTree::Punct(p)), Some(TokenTree::Group(g))) =
+                        (toks.get(i + 1), toks.get(i + 2))
+                        && p.as_char() == '!'
+                        && let Some(s) = g.stream().into_iter().next().as_ref().and_then(lit_str)
+                    {
+                        out.push(s);
+                    }
+                }
+                TokenTree::Group(g) => {
+                    let attr = g.delimiter() == proc_macro2::Delimiter::Bracket
+                        && i > 0
+                        && matches!(&toks[i - 1], TokenTree::Punct(p) if p.as_char() == '#'
+                            || p.as_char() == '!');
+                    go(g.stream(), attr, out)
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut out = Vec::new();
+    go(ts, false, &mut out);
+    out.retain(|p| p.ends_with(".rs"));
+    out
 }
 
 fn ident_matches(ident: &str, banned: &str) -> bool {
@@ -175,6 +269,38 @@ mod tests {
             ["activate_tx", "tx_stream", "write_stream", "transmit_burst"],
             "{v:#?}"
         );
+    }
+
+    #[test]
+    fn files_pulled_in_by_path_or_include_are_scanned() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path();
+        std::fs::create_dir_all(root.join("crates/a/src")).unwrap();
+        std::fs::create_dir_all(root.join("tools")).unwrap();
+        std::fs::write(
+            root.join("crates/a/src/lib.rs"),
+            "#[path = \"../../../tools/radio.rs\"]\nmod radio;\ninclude!(\"../../../tools/more.rs\");\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("tools/radio.rs"),
+            "fn f(d: D) { d.tx_stream(); }\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("tools/more.rs"),
+            "fn g(d: D) { d.activate_tx(); }\n",
+        )
+        .unwrap();
+        let cfg = real_config().tx_apis;
+        let v = check_source(root, &cfg).unwrap();
+        let got: Vec<_> = v.iter().map(|v| (v.path.as_str(), v.line)).collect();
+        assert_eq!(
+            got,
+            [("tools/more.rs", Some(1)), ("tools/radio.rs", Some(1))],
+            "{v:#?}"
+        );
+        assert!(v.iter().all(|v| v.message.contains("crates/a/src/lib.rs")));
     }
 
     #[test]

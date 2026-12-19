@@ -22,6 +22,7 @@ pub struct StoredEvent {
     pub id: i64,
     pub node_id: String,
     pub seq: i64,
+    /// Node timestamp, clamped to `received_ns` (the retention clock).
     pub ts_ns: i64,
     pub time_quality: String,
     pub kind: String,
@@ -164,7 +165,11 @@ impl Store {
     ) -> Result<InsertOutcome> {
         let node_id = node_hex(&node);
         let seq = to_i64(seq, "seq")?;
-        let ts_ns = to_i64(ts.unix_ns, "timestamp")?;
+        // Retention clock (R5): every stored row's `ts_ns` is the node timestamp, but never
+        // later than the server's receive time, so a node clock that runs ahead
+        // (free-running, spoofed GNSS, bad NTP) cannot keep any row past its retention
+        // limit. Retention deletes by `ts_ns` (and Postgres partitions by it).
+        let ts_ns = to_i64(ts.unix_ns, "timestamp")?.min(received_ns);
         let mut tx = self.pool.begin().await?;
 
         let revoked: Option<i64> = sqlx::query_scalar("SELECT revoked FROM nodes WHERE id = ?")
@@ -199,6 +204,7 @@ impl Store {
                 "INSERT INTO personal_info (ts_ns, operator_id, op_lat_e7, op_lon_e7, op_alt_dm) \
                  VALUES (?, ?, ?, ?, ?) RETURNING id",
             )
+            // Already clamped to the receive time (retention clock, see above).
             .bind(ts_ns)
             .bind(op_id)
             .bind(op_pos.map(|p| p.lat_e7))

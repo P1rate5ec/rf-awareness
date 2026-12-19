@@ -285,6 +285,74 @@ fn rid_far_from_emitter_does_not_match() {
     assert!(em.is_non_cooperative());
 }
 
+fn det_on(band: Band, power_cdb: i16) -> Event {
+    let mut d = det(power_cdb);
+    if let Event::RfDetection(x) = &mut d {
+        x.band = band;
+        x.center_hz = 915_000_000;
+    }
+    d
+}
+
+/// Known issue from the two-drones scenario: an unknown 900 MHz drone near a friendly
+/// Remote ID drone was "explained" by the friendly RID track and never flagged.
+#[test]
+fn second_drone_near_friendly_rid_drone_is_flagged() {
+    let mut f = engine();
+    let frame = *f.frame();
+    let friendly = frame.to_geo(Enu::new(400.0, 300.0, 50.0), true);
+    // Friendly drone: Remote ID plus its 2.4 GHz control link, heard by n1 only.
+    for k in 0..10 {
+        let t = f64::from(k);
+        f.ingest(&ev(1, t, rid("FRIENDLY-1", Some(friendly), None, None)));
+        f.ingest(&ev(1, t + 0.1, det(-350)));
+    }
+    // Unknown drone appears: 900 MHz control heard by all three nodes, close by.
+    let mut ups = Vec::new();
+    for k in 10..20 {
+        let t = f64::from(k);
+        ups.extend(f.ingest(&ev(1, t, rid("FRIENDLY-1", Some(friendly), None, None))));
+        ups.extend(f.ingest(&ev(1, t + 0.1, det(-350))));
+        for n in 1..=3 {
+            ups.extend(f.ingest(&ev(n, t + 0.2, det_on(Band::Ism900, -400))));
+        }
+        ups.extend(f.tick(ts(t + 0.5)));
+    }
+    let tracks = f.tracks();
+    let emitter = |band: Band| {
+        tracks
+            .iter()
+            .find(|t| matches!(t.kind, TrackKind::RfEmitter { band: b, .. } if b == band))
+            .unwrap()
+    };
+    let ctl24 = emitter(Band::Ism2400);
+    let ctl900 = emitter(Band::Ism900);
+    assert!(
+        ctl24.rid_match.is_some(),
+        "friendly link keeps its RID track"
+    );
+    assert!(
+        !ctl24.is_non_cooperative(),
+        "friendly link is never flagged"
+    );
+    assert!(ctl900.rid_match.is_none());
+    assert!(ctl900.is_non_cooperative(), "unknown drone is flagged");
+    assert!(
+        ctl900
+            .reasons
+            .iter()
+            .any(|r| r.contains("already explained by emitter")),
+        "{:#?}",
+        ctl900.reasons
+    );
+    // The friendly link was never reported as non-cooperative along the way.
+    assert!(
+        ups.iter()
+            .filter(|u| u.track.id == ctl24.id)
+            .all(|u| !u.track.is_non_cooperative())
+    );
+}
+
 #[test]
 fn non_drone_classes_do_not_form_tracks() {
     let mut f = engine();
