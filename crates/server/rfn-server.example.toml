@@ -1,11 +1,16 @@
 # rfn-server example configuration. This file holds bearer tokens: chmod 600 it.
 # Replace every token below before use (they are public examples).
 
+# Plain HTTP, no TLS: a non-loopback bind is refused unless RFN_ALLOW_PUBLIC_HTTP=1
+# (or --allow-public-http). Use a TLS reverse proxy instead.
 bind = "127.0.0.1:8080"
 db_path = "rfn.sqlite"
 # Built dashboard; if missing, a built-in placeholder page is served.
 static_dir = "web/dist"
 retention_interval_s = 3600
+# Raw IQ (SigMF) capture directory. If set, each retention run deletes captures past
+# their 72 h `rfn:expires` deadline (R7). Default: unset.
+# raw_iq_dir = "/var/lib/rfn/iq"
 
 # Retention in days (plan R5). Audit log rows are never deleted.
 [retention]

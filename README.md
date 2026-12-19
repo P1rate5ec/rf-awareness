@@ -32,26 +32,48 @@ Canadian counsel before any customer pilot.
 ```
 Cargo.toml            host workspace (members = crates/*)
 crates/
+  Wire format and node side
   rfn-types/          no_std wire schema (postcard): Envelope, Event, NodeId, PersonalInfo<T>
-  rfn-envelope/       Ed25519 sign/verify, replay window                     (Phase 0)
-  rid-codec/          ASTM F3411 / Open Drone ID parse + encode              (Phase 0)
-  sdr-source/         IqSource trait: SoapySDR rx only, SigMF, synthetic     (Phase 0)
-  dsp/ features/ classifier/                                                 (Phase 0)
-  bus/                Zenoh session, key expressions, ack, offline queue     (Phase 0)
-  policy/ fusion/ store/ alerts/                                             (Phase 0)
-  hub/                bin: hub-daemon                                        (Phase 0)
-  rfn-server/         bin: fusion server, embedded Zenoh router, API         (in progress)
-  rfn-sim/            bin + lib: scenario runner, simulated fleet            (in progress)
+  rfn-envelope/       Ed25519 seal/verify, per-node replay window (no_std)
+  rid-codec/          ASTM F3411 / Open Drone ID codec, R1 Wi-Fi frame filter (no_std)
+  node-core/          no_std node logic: channel hopping, queues, COBS+CRC framing
+  sdr-source/         IQ sources (SigMF, raw, synthetic; SoapySDR rx behind a feature),
+                      R7 capture policy and raw-IQ retention
+  dsp/ features/      spectrum pipeline (FFT, PSD, CFAR, bursts, hops); burst features
+                      and the rule-based baseline classifier
+  Server side
+  bus/                Zenoh transport: keys, mTLS/ACL config, publisher + offline queue
+  fusion/             track association, Remote ID correlation, role-based redaction
+  store/              SQLite persistence, retention (R5), hash-chained audit log
+  alerts/             TOML alert rules and sinks (log, webhook/PTT gateway; text only)
+  server/             bin rfn-server: REST + WebSocket API, audited personal-info access
+  link-health/        own-link and GNSS health scoring, episodes, likely cause
+  report/             link-health report: self-contained HTML + JSON
+  Simulation (zero hardware)
+  rfn-sim/            bin: scenario runner for simulated nodes (JSON lines out)
+  simkit/ sim/        simulation platform core, and bin `sim` (run, serve dashboard, export)
+  sim-services/       types shared between simulation modules
+  mod-rf/ mod-world/ mod-signals/   platform modules: RF awareness pipeline, terrain and
+                      vehicles, signal layer (links, LoRa, HF, GNSS, satellite, deep space)
+  propagation/ itm/ terrain/        path-loss models, Longley-Rice ITM port, elevation data
+  sig-gnss/ sig-lora/ sig-hf/ sig-sat/ sig-deepspace/   receiver-side link models
+  netsim/             deterministic network simulator (smoltcp TCP, bundle protocol)
+  vehicle/ drone-build/             vehicle motion; multirotor build calculator
+  In progress (being added now; may not build yet)
+  log-ingest/         reads a vehicle's own flight logs (ULog, DataFlash, tlog, ELRS CSV)
+  sink-std/           standards sinks: Cursor on Target (TAK), SAPIENT
+  mod-nav/            platform module: 3D route planning around no-fly areas
+  Tooling
   xtask/              `cargo xtask compliance` (R1, R3, R4, R8, R9)
-firmware/             separate workspace, ESP32-S3 (Embassy)                 (Phase 0 wk 11)
-web/                  TypeScript + MapLibre dashboard                        (Phase 0 wk 9)
-ml/                   dataset manifests, training, ONNX export               (Phase 0 wk 6)
-scenarios/            simulator scenario files
+firmware/             separate workspace, ESP32-S3 node (Embassy)
+web/                  simulation dashboard (plain JS + vendored MapLibre, no build step)
+scenarios/            simulator scenario files (platform scenarios in scenarios/platform/)
 compliance/           configuration for the compliance checks
-docs/                 design rules, threat model, privacy, ADRs
+docs/                 design rules, threat model, privacy, simulation status, ADRs
 ```
 
-Crates marked as later phases may not exist yet in your checkout.
+Not built yet (planned): a hub daemon binary, an embedded Zenoh router in the server,
+and the ML training / ONNX export pipeline. The server's Zenoh ingest is in progress.
 
 ## Quickstart (Phase 0, zero hardware)
 
@@ -68,11 +90,16 @@ cargo test --workspace
 cargo xtask compliance
 ```
 
-Simulator and server (being built in parallel; commands may change until they land):
+Simulator and server:
 
 ```sh
-cargo run -p rfn-server                 # fusion server with embedded Zenoh router
-cargo run -p rfn-sim -- demo            # simulated node fleet driving the server
+# Simulation platform with the dashboard (see docs/sim-status.md)
+cargo run --release -p sim -- serve --scenario scenarios/platform/everything.toml
+# Fusion server (plain HTTP on 127.0.0.1; see crates/server/README.md). Zenoh ingest
+# from the simulated fleet (`[bus]` config section) is being added now.
+cargo run -p server --bin rfn-server -- --config rfn-server.toml
+# Simulated node fleet, events as JSON lines
+cargo run -p rfn-sim -- run scenarios/two-drones.toml --fast
 ```
 
 ## Documentation
@@ -80,8 +107,10 @@ cargo run -p rfn-sim -- demo            # simulated node fleet driving the serve
 - [Design rules R1-R10](docs/design-rules.md) and how each is checked
 - [Threat model (STRIDE)](docs/threat-model.md)
 - [Privacy defaults](docs/privacy-defaults.md) and [PIA draft](docs/pia-draft.md)
+- [Simulation platform](docs/sim-platform.md) and [what works today](docs/sim-status.md)
 - ADRs: [0001 Zenoh messaging](docs/adr/0001-zenoh-messaging.md),
-  [0002 dashboard](docs/adr/0002-dashboard.md)
+  [0002 dashboard](docs/adr/0002-dashboard.md),
+  [0003 netsim smoltcp device](docs/adr/0003-netsim-smoltcp-device.md)
 
 ## Licence
 

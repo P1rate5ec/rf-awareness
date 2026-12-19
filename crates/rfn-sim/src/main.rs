@@ -5,6 +5,8 @@
 //! rfn-sim run scenarios/two-drones.toml --speed 4        # real time x4, JSON lines to stdout
 //! rfn-sim validate scenarios/two-drones.toml
 //! rfn-sim run scenarios/link-health-demo.toml --fast --out events.jsonl --truth truth.jsonl
+//! rfn-sim demo --write-server-config rfn-demo.toml     # then: rfn-server --config rfn-demo.toml
+//! rfn-sim demo                                         # fleet -> Zenoh -> rfn-server
 //! ```
 
 use std::fs::File;
@@ -60,12 +62,70 @@ enum Cmd {
     },
     /// Parse and validate a scenario file; print problems and exit non-zero if invalid.
     Validate { scenario: PathBuf },
+    /// Publish the simulated fleet's signed envelopes over Zenoh to a running
+    /// `rfn-server` (localhost). First write the server's configuration with
+    /// `--write-server-config`.
+    #[cfg(feature = "zenoh")]
+    Demo(DemoArgs),
+}
+
+#[cfg(feature = "zenoh")]
+#[derive(clap::Args)]
+struct DemoArgs {
+    /// Scenario TOML file.
+    #[arg(default_value = "scenarios/two-drones.toml")]
+    scenario: PathBuf,
+    /// Write an rfn-server configuration for this scenario (node keys, tokens, [bus]
+    /// section) to this file and exit.
+    #[arg(long)]
+    write_server_config: Option<PathBuf>,
+    /// Zenoh endpoint of the server (`tcp/` only on localhost; `tls/` needs --tls-*).
+    #[arg(long, default_value = "tcp/127.0.0.1:7447")]
+    connect: String,
+    /// Site name in the key expressions.
+    #[arg(long, default_value = "demo")]
+    site: String,
+    /// Seed of the demonstration node keys (must match the server configuration).
+    #[arg(long, default_value_t = 1)]
+    key_seed: u64,
+    /// Real-time speed multiplier.
+    #[arg(long, default_value_t = 10.0)]
+    speed: f64,
+    /// As fast as possible instead of real time.
+    #[arg(long)]
+    fast: bool,
+    /// Override the scenario duration (seconds).
+    #[arg(long)]
+    duration_s: Option<f64>,
+    /// Keep the scenario's own start time instead of starting at the current time.
+    #[arg(long)]
+    scenario_clock: bool,
+    /// Offline queue file (default: in memory).
+    #[arg(long)]
+    queue: Option<PathBuf>,
+    /// HTTP address written into the server configuration.
+    #[arg(long, default_value = "127.0.0.1:8080")]
+    http_bind: String,
+    /// Database path written into the server configuration.
+    #[arg(long, default_value = "rfn-demo.sqlite")]
+    db: String,
+    /// mTLS: private CA certificate (PEM), with --tls-cert and --tls-key.
+    #[arg(long, requires_all = ["tls_cert", "tls_key"])]
+    tls_ca: Option<PathBuf>,
+    /// mTLS: this hub's certificate (PEM).
+    #[arg(long, requires = "tls_ca")]
+    tls_cert: Option<PathBuf>,
+    /// mTLS: this hub's private key (PEM).
+    #[arg(long, requires = "tls_ca")]
+    tls_key: Option<PathBuf>,
 }
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let res = match cli.cmd {
         Cmd::Validate { scenario } => validate(scenario),
+        #[cfg(feature = "zenoh")]
+        Cmd::Demo(a) => demo(a),
         Cmd::Run {
             scenario,
             fast,
@@ -260,5 +320,136 @@ fn run_realtime<W: Write>(
         }
         Ok::<(), anyhow::Error>(())
     })?;
+    Ok(())
+}
+
+#[cfg(feature = "zenoh")]
+fn demo(a: DemoArgs) -> Result<()> {
+    use rfn_sim::bus_link::{self, DemoOptions, ServerConfigOptions};
+
+    let mut sc = Scenario::load(&a.scenario)
+        .map_err(|e| anyhow::anyhow!("{}: {e}", a.scenario.display()))?;
+    if let Some(d) = a.duration_s {
+        sc.scenario.duration_s = d;
+    }
+    let tls = match (&a.tls_ca, &a.tls_cert, &a.tls_key) {
+        (Some(ca), Some(cert), Some(key)) => {
+            Some(bus::TlsConfig::mtls(ca.clone()).with_connect(cert.clone(), key.clone()))
+        }
+        _ => None,
+    };
+    let endpoint = a.connect.clone();
+    if tls.is_none() && !bus_link::is_loopback_tcp(&endpoint) {
+        bail!(
+            "{endpoint}: without --tls-ca/--tls-cert/--tls-key the demo only connects to tcp/ on localhost (e.g. tcp/127.0.0.1:7447)"
+        );
+    }
+    if tls.is_some() && !endpoint.starts_with("tls/") {
+        bail!("{endpoint}: with TLS settings the endpoint must start with tls/");
+    }
+
+    if let Some(path) = &a.write_server_config {
+        let operator = bus_link::random_token()?;
+        let viewer = bus_link::random_token()?;
+        // The server listens where the demo connects.
+        let text = bus_link::server_config_toml(
+            &sc,
+            &ServerConfigOptions {
+                key_seed: a.key_seed,
+                listen: endpoint,
+                site: a.site.clone(),
+                http_bind: a.http_bind.clone(),
+                db_path: a.db.clone(),
+                tokens: vec![
+                    ("demo-operator".into(), operator.clone(), "operator".into()),
+                    ("demo-viewer".into(), viewer, "viewer".into()),
+                ],
+            },
+        )?;
+        write_private(path, &text)?;
+        eprintln!(
+            "wrote {} ({} publishing nodes). Start the server with\n  cargo run -p server --bin rfn-server -- --config {}\nthen run `rfn-sim demo` with the same scenario. Operator token (also in the file):\n  {operator}",
+            path.display(),
+            bus_link::demo_nodes(&sc)?.len(),
+            path.display()
+        );
+        return Ok(());
+    }
+
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .context("system clock before 1970")?;
+    if !a.scenario_clock {
+        // Live demo: event times start now, so the server's views and retention work.
+        sc.scenario.start_unix_s = now.as_secs();
+    }
+    if !a.fast && !(a.speed > 0.0 && a.speed.is_finite()) {
+        bail!("--speed must be > 0");
+    }
+    let mut sim = Simulator::new(&sc)?;
+    let opts = DemoOptions {
+        connect: a.connect.clone(),
+        site: a.site.clone(),
+        key_seed: a.key_seed,
+        speed: (!a.fast).then_some(a.speed),
+        tls,
+        queue_path: a.queue.clone(),
+        // Above every earlier run against the same server (its replay window and store
+        // drop repeated sequence numbers).
+        seq_base: u64::try_from(now.as_micros()).unwrap_or(u64::MAX / 2),
+        ack_wait: Duration::from_secs(30),
+    };
+    eprintln!(
+        "publishing scenario {:?} to {} (site {:?}), {}",
+        sc.scenario.name,
+        a.connect,
+        a.site,
+        if a.fast {
+            "as fast as possible".to_owned()
+        } else {
+            format!("x{} real time", a.speed)
+        }
+    );
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()?;
+    let mut last_report = 0u64;
+    let summary = rt.block_on(async {
+        tokio::select! {
+            r = bus_link::run_demo(&mut sim, &opts, |t_ms| {
+                if t_ms >= last_report + 30_000 {
+                    last_report = t_ms;
+                    eprintln!("  t = {:.0} s", t_ms as f64 / 1000.0);
+                }
+            }) => r.map_err(anyhow::Error::from),
+            _ = tokio::signal::ctrl_c() => Err(anyhow::anyhow!("interrupted")),
+        }
+    })?;
+    eprintln!(
+        "done: {:.1} s simulated, {} envelopes published and acknowledged",
+        summary.simulated_ms as f64 / 1000.0,
+        summary.published
+    );
+    for (k, v) in &summary.per_kind {
+        eprintln!("  {k:<16} {v}");
+    }
+    Ok(())
+}
+
+#[cfg(feature = "zenoh")]
+fn write_private(path: &std::path::Path, text: &str) -> Result<()> {
+    let mut o = std::fs::OpenOptions::new();
+    o.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        o.mode(0o600);
+    }
+    let mut f = o
+        .open(path)
+        .with_context(|| format!("creating {}", path.display()))?;
+    f.write_all(text.as_bytes())
+        .with_context(|| format!("writing {}", path.display()))?;
     Ok(())
 }

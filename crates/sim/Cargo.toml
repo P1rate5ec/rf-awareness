@@ -19,6 +19,7 @@ simkit = { path = "../simkit" }
 mod-rf = { path = "../mod-rf", optional = true }
 mod-signals = { path = "../mod-signals", optional = true }
 mod-world = { path = "../mod-world", optional = true }
+mod-nav = { path = "../mod-nav", optional = true }
 drone-build = { path = "../drone-build" }
 axum = { version = "0.8", features = ["ws"] }
 tower-http = { version = "0.7", features = ["set-header"] }
@@ -36,7 +37,7 @@ futures-util = { version = "0.3", default-features = false, features = ["sink", 
 # Every module crate is linked by default. `--no-default-features` builds the platform
 # with only the built-in `clock-demo` kind (useful while a module crate is broken).
 default = ["all-modules"]
-all-modules = ["dep:mod-rf", "dep:mod-signals", "dep:mod-world"]
+all-modules = ["dep:mod-rf", "dep:mod-signals", "dep:mod-world", "dep:mod-nav"]
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }

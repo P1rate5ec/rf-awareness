@@ -10,7 +10,7 @@ publish.workspace = true
 [dependencies]
 simkit = { path = "../simkit" }
 sim-services = { path = "../sim-services" }
-rfn-sim = { path = "../rfn-sim" }
+rfn-sim = { path = "../rfn-sim", default-features = false }
 rfn-types = { workspace = true, features = ["std"] }
 rfn-envelope = { path = "../rfn-envelope" }
 fusion = { path = "../fusion" }
@@ -27,6 +27,8 @@ toml = "1"
 [dev-dependencies]
 # Tests only: a terrain provider for the terrain-aware propagation test.
 terrain = { path = "../terrain" }
+# Tests only: the `vehicles` kind, for RF drones that follow a vehicle.
+mod-world = { path = "../mod-world" }
 
 [lints]
 workspace = true

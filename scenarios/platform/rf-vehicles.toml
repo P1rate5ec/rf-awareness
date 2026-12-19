@@ -1,0 +1,57 @@
+# RF awareness with a friendly drone flown by the vehicles module.
+#
+# One drone, one trajectory: the `vehicles` module flies "survey" (kinematic survey
+# loop with a battery), and the `rf-awareness` module takes the position of its friendly
+# drone f1 from that vehicle (`follow_vehicle`) instead of f1's own waypoints in
+# ../link-health-demo.toml. Remote ID, sensor detections, f1's control, video and
+# telemetry links and its GNSS reception all follow the vehicle. f2 and the unknown
+# drone u1 keep their scripted paths. First 300 s of the link-health demo timeline
+# (co-channel traffic at 60 s, wideband noise at 180 s, unknown drone from 250 s).
+#
+# Simulation only: nothing is radiated. Every interference source is a number in the
+# model (R4, R11). All operator data in the scenario is fictitious and is never shown.
+
+[sim]
+id = "rf-vehicles"
+title = "RF awareness with a drone flown by the vehicles module"
+description = "Friendly drone f1 of the RF awareness demo takes its position from vehicle 'survey' of the vehicles module, so the drone on the map, its Remote ID, its links and the fused track share one trajectory."
+duration_s = 300
+dt_ms = 100
+frame_ms = 1000
+seed = 2027
+start_utc = "2027-01-15T14:00:00Z"
+origin = { lat = 43.85, lon = -79.03, zoom = 15.0 }
+speed = 10.0
+
+# The vehicles module must come before rf-awareness: rf reads its states.
+[[module]]
+kind = "vehicles"
+name = "vehicles"
+low_battery_pct = [30.0, 15.0]
+land_at_pct = 5.0
+
+[[module.vehicle]]
+id = "survey"
+label = "Survey loop (kinematic), RF drone f1"
+backend = "kinematic"
+# Take-off next to the ground station gcs1 (site origin altitude 90 m).
+origin = { lat = 43.84928, lon = -79.03075, alt_m = 92.0 }
+loop = true
+cruise_speed_mps = 9.0
+battery = { capacity_wh = 130.0, voltage_full_v = 25.2, voltage_empty_v = 19.8 }
+power = { hover_w = 260.0, drag_w_per_mps3 = 0.05, climb_w_per_mps = 30.0 }
+waypoints = [
+  { east_m = 0.0, north_m = 0.0, up_m = 60.0 },
+  { east_m = 450.0, north_m = 100.0, up_m = 60.0, fly_through = true },
+  { east_m = 450.0, north_m = 450.0, up_m = 70.0, fly_through = true },
+  { east_m = -250.0, north_m = 450.0, up_m = 70.0, fly_through = true },
+  { east_m = -250.0, north_m = 100.0, up_m = 60.0, fly_through = true },
+]
+
+[[module]]
+kind = "rf-awareness"
+name = "rf"
+scenario = "../link-health-demo.toml"
+propagation = "log-distance"
+# rfn-sim drone id -> vehicle id. f1 ignores its own waypoints.
+follow_vehicle = { f1 = "survey" }

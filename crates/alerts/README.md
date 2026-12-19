@@ -39,10 +39,11 @@ stub returns `NotImplemented`; TODO(phase1): Twilio-style SMS, SMTP via lettre, 
 API, web push). `SinkRouter` delivers to the sinks named in `Alert::sinks`.
 
 **Privacy (R5):** alert `title`/`text` never contain operator ID or location, and `Alert`
-serialises without them. Only `WebhookSink` with `include_personal_info = true` **and**
-`role = "investigator"` adds an `operator` JSON object (via `fusion::redact_operator`); its
-`DeliveryReceipt::personal_info_exposed` tells the server to write an audit row. `LogSink` never
-logs personal information.
+serialises without them. No sink ever sends personal information, whatever role it is
+configured with (`docs/privacy-defaults.md`): the webhook body has no `operator` object, and a
+`WebhookConfig` with `include_personal_info = true` is refused by `WebhookSink::new`
+(`SinkError::Config`). Exact operator data is only available through the audited investigator
+API. `LogSink` never logs personal information.
 
 ## Test
 

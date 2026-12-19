@@ -14,6 +14,8 @@ path = "src/main.rs"
 [dependencies]
 rfn-types = { workspace = true, features = ["std"] }
 store = { path = "../store" }
+# Default features only: no SoapySDR. Used for the R7 raw-IQ purge.
+sdr-source = { path = "../sdr-source", default-features = false }
 axum = { version = "0.8", features = ["ws"] }
 tower-http = { version = "0.7", features = ["fs", "trace", "set-header"] }
 tokio.workspace = true
@@ -27,8 +29,15 @@ anyhow.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+# Zenoh ingest (`[bus]` section): subscriber, verification, fusion.
+bus = { path = "../bus" }
+fusion = { path = "../fusion" }
+rfn-envelope = { path = "../rfn-envelope", features = ["std"] }
+zenoh = { version = "~1.10.2", default-features = false, features = ["transport_tcp", "transport_tls"] }
 
 [dev-dependencies]
+# Tests only: the simulated fleet publishing over Zenoh (tests/zenoh_sim.rs).
+rfn-sim = { path = "../rfn-sim" }
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
 tokio-tungstenite = "0.30"

@@ -2,15 +2,15 @@
 //! customer's PTT gateway or bridge receives the alert and transmits it under the
 //! customer's own licence.
 //!
-//! Personal information (R5): alert `text`/`title` never contain operator ID or
-//! location. Only [`WebhookSink`] can add an `operator` object to its JSON body, and only
-//! when configured with `include_personal_info = true` **and** `role = "investigator"`;
-//! the returned [`DeliveryReceipt::personal_info_exposed`] tells the caller to audit-log it.
-//! [`LogSink`] never includes personal information.
+//! Personal information (R5, `docs/privacy-defaults.md`): alert sinks **never** receive
+//! `PersonalInfo`, whatever role a sink is configured with. Alert `text`/`title` never
+//! contain operator ID or location, [`Alert`] serialises without them, and no sink adds an
+//! `operator` object. A [`WebhookConfig`] with `include_personal_info = true` is refused at
+//! construction; people who need exact operator data use the audited investigator API.
+//! [`DeliveryReceipt::personal_info_exposed`] is therefore always `false` for these sinks.
 
 use crate::Alert;
 use async_trait::async_trait;
-use fusion::{OperatorView, Role, redact_operator};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -37,6 +37,8 @@ pub enum SinkError {
     UnknownSink(String),
     #[error("not implemented: {0}")]
     NotImplemented(&'static str),
+    #[error("invalid sink configuration: {0}")]
+    Config(&'static str),
 }
 
 /// A destination for alerts.
@@ -83,21 +85,17 @@ impl AlertSink for LogSink {
 fn default_timeout_ms() -> u64 {
     5000
 }
-fn default_role() -> Role {
-    Role::Operator
-}
 
 /// Webhook sink configuration (e.g. from the server's TOML).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WebhookConfig {
     pub id: String,
     pub url: String,
-    /// Add an `operator` object to the JSON body. Effective only with `role = investigator`.
+    /// Must be `false` (the default). Alert sinks never receive personal information
+    /// (`docs/privacy-defaults.md`); `true` makes [`WebhookSink::new`] fail so that an old
+    /// config asking for it is not silently half-honoured.
     #[serde(default)]
     pub include_personal_info: bool,
-    /// Role the receiving system is treated as.
-    #[serde(default = "default_role")]
-    pub role: Role,
     #[serde(default = "default_timeout_ms")]
     pub timeout_ms: u64,
     /// Optional bearer token for the receiver. Never logged.
@@ -105,15 +103,12 @@ pub struct WebhookConfig {
     pub bearer_token: Option<String>,
 }
 
-/// JSON body posted by [`WebhookSink`].
+/// JSON body posted by [`WebhookSink`]. Has no operator / personal-information field.
 #[derive(Clone, Debug, Serialize)]
 pub struct WebhookPayload<'a> {
     pub schema: &'static str,
     #[serde(flatten)]
     pub alert: &'a Alert,
-    /// Present only for `include_personal_info = true` + investigator role.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub operator: Option<OperatorView>,
 }
 
 /// JSON `POST` to a URL: the generic way to reach a customer's PTT gateway, bridge or
@@ -124,7 +119,14 @@ pub struct WebhookSink {
 }
 
 impl WebhookSink {
+    /// Fails with [`SinkError::Config`] if `include_personal_info` is set.
     pub fn new(cfg: WebhookConfig) -> Result<Self, SinkError> {
+        if cfg.include_personal_info {
+            return Err(SinkError::Config(
+                "include_personal_info is not supported: alert sinks never receive personal \
+                 information (docs/privacy-defaults.md); use the audited investigator API",
+            ));
+        }
         let client = reqwest::Client::builder()
             .timeout(Duration::from_millis(cfg.timeout_ms))
             .build()
@@ -132,28 +134,12 @@ impl WebhookSink {
         Ok(Self { cfg, client })
     }
 
-    /// Whether this sink will include exact personal information.
-    pub fn includes_personal_info(&self) -> bool {
-        self.cfg.include_personal_info && self.cfg.role.sees_personal_info()
-    }
-
     /// Build the JSON body (exposed for tests and previews).
-    pub fn payload<'a>(&self, a: &'a Alert) -> (WebhookPayload<'a>, bool) {
-        let (operator, exposed) = match (&a.operator, self.includes_personal_info()) {
-            (Some(op), true) => {
-                let r = redact_operator(op, self.cfg.role);
-                (Some(r.value), r.personal_info_exposed)
-            }
-            _ => (None, false),
-        };
-        (
-            WebhookPayload {
-                schema: "rfn.alert.v1",
-                alert: a,
-                operator,
-            },
-            exposed,
-        )
+    pub fn payload<'a>(&self, a: &'a Alert) -> WebhookPayload<'a> {
+        WebhookPayload {
+            schema: "rfn.alert.v1",
+            alert: a,
+        }
     }
 }
 
@@ -163,7 +149,7 @@ impl AlertSink for WebhookSink {
         &self.cfg.id
     }
     async fn send(&self, a: &Alert) -> Result<DeliveryReceipt, SinkError> {
-        let (body, exposed) = self.payload(a);
+        let body = self.payload(a);
         let mut req = self.client.post(&self.cfg.url).json(&body);
         if let Some(tok) = &self.cfg.bearer_token {
             req = req.bearer_auth(tok);
@@ -180,7 +166,7 @@ impl AlertSink for WebhookSink {
             sink_id: self.cfg.id.clone(),
             alert_id: a.id,
             status: Some(status),
-            personal_info_exposed: exposed,
+            personal_info_exposed: false,
         })
     }
 }

@@ -37,7 +37,7 @@ use rfn_types::{
 };
 use serde::Deserialize;
 use serde_json::json;
-use sim_services::TerrainService;
+use sim_services::{TerrainService, VehicleStates};
 use simkit::{
     Artifact, BuildCtx, Entity, FieldGrid, FieldRef, FrameBuilder, LatLon, LinkView, LogEvent,
     Module, Panel, Registry, Severity, SimError, Status, StepCtx,
@@ -130,6 +130,10 @@ pub struct Settings {
     /// Keep every event and offer `events.jsonl` (personal information removed).
     #[serde(default)]
     pub events_artifact: bool,
+    /// RF drones that take their position from a vehicle of the `vehicles` module:
+    /// rfn-sim drone id -> vehicle id. Such a drone ignores its own waypoints.
+    #[serde(default)]
+    pub follow_vehicle: BTreeMap<String, String>,
 }
 
 fn d_one() -> u64 {
@@ -400,6 +404,8 @@ pub struct RfAwareness {
     propagation_label: String,
     terrain_label: String,
     fault_label: Option<String>,
+    /// (rfn-sim drone id, vehicle id) pairs from `follow_vehicle`.
+    follow: Vec<(String, String)>,
 }
 
 fn build(
@@ -607,6 +613,7 @@ impl RfAwareness {
                 lon,
             });
         }
+        let mut follow_pts: Vec<(String, f64, f64)> = Vec::new();
         let drones: Vec<DroneMeta> = sc
             .drones
             .iter()
@@ -616,6 +623,44 @@ impl RfAwareness {
                 prev: None,
             })
             .collect();
+        let mut follow = Vec::new();
+        if !s.follow_vehicle.is_empty() {
+            let states = ctx.shared.get::<VehicleStates>().ok_or_else(|| {
+                bad("follow_vehicle needs a `vehicles` module listed before this one".to_owned())
+            })?;
+            for (drone, vehicle) in &s.follow_vehicle {
+                if !sc.drones.iter().any(|d| &d.id == drone) {
+                    return Err(bad(format!(
+                        "follow_vehicle: no drone `{drone}` in scenario {}",
+                        path.display()
+                    )));
+                }
+                if !states.by_id.contains_key(vehicle) {
+                    let known: Vec<&str> = states.by_id.keys().map(String::as_str).collect();
+                    return Err(bad(format!(
+                        "follow_vehicle: no vehicle `{vehicle}` (known: {})",
+                        known.join(", ")
+                    )));
+                }
+                follow.push((drone.clone(), vehicle.clone()));
+            }
+            apply_follow(&mut sim, &follow, states);
+            for (drone, vehicle) in &follow {
+                if let Some(v) = states.by_id.get(vehicle).filter(|v| v.position_valid) {
+                    let (e, n) = rfn_sim::geo::to_enu(
+                        rfn_sim::geo::LatLon {
+                            lat: origin.lat,
+                            lon: origin.lon,
+                        },
+                        rfn_sim::geo::LatLon {
+                            lat: v.lat_deg,
+                            lon: v.lon_deg,
+                        },
+                    );
+                    follow_pts.push((drone.clone(), e, n));
+                }
+            }
+        }
         let fleet_uas_ids = sc
             .drones
             .iter()
@@ -626,7 +671,11 @@ impl RfAwareness {
         // Grid over everything that has a position.
         let mut pts: Vec<(f64, f64)> = nodes.iter().map(|n| (n.enu[0], n.enu[1])).collect();
         pts.extend(gcs.iter().map(|g| (g.enu[0], g.enu[1])));
+        pts.extend(follow_pts.iter().map(|(_, e, n)| (*e, *n)));
         for d in &sc.drones {
+            if follow.iter().any(|(id, _)| id == &d.id) {
+                continue; // its own waypoints are not flown
+            }
             for w in &d.waypoints {
                 let (enu, _, _) = place(&w.position())?;
                 pts.push((enu[0], enu[1]));
@@ -783,6 +832,7 @@ impl RfAwareness {
             propagation_label,
             terrain_label,
             fault_label,
+            follow,
         };
         me.collect_truth(0);
         if s.coverage && !me.nodes.is_empty() {
@@ -1444,21 +1494,23 @@ impl RfAwareness {
                 d.id,
                 if friendly { "friendly" } else { "unknown" }
             );
-            let mut e = Entity::earth(
-                &name,
-                "drone",
-                self.eid(&d.id),
-                label,
-                lat,
-                lon,
-                self.ground_m(lat, lon) + up,
-            )
-            .status(status)
-            .prop("truth", true)
-            .prop("friendly", friendly)
-            .prop("remote_id", d.remote_id)
-            .prop("airborne", d.airborne)
-            .prop("height_agl_m", r1(up));
+            let followed = self.follow.iter().find(|(id, _)| id == &d.id);
+            // Scripted drones fly their height above the ground below them; a followed
+            // vehicle has a true altitude above sea level.
+            let alt_m = match followed {
+                Some(_) => self.origin.alt_m + up,
+                None => self.ground_m(lat, lon) + up,
+            };
+            let mut e = Entity::earth(&name, "drone", self.eid(&d.id), label, lat, lon, alt_m)
+                .status(status)
+                .prop("truth", true)
+                .prop("friendly", friendly)
+                .prop("remote_id", d.remote_id)
+                .prop("airborne", d.airborne)
+                .prop("height_agl_m", r1(up));
+            if let Some((_, v)) = followed {
+                e = e.prop("follows_vehicle", v.clone());
+            }
             if d.remote_id {
                 // The UAS ID is a public broadcast; operator fields are never shown (R5).
                 e = e.prop("uas_id", d.uas_id.clone());
@@ -1767,6 +1819,14 @@ impl RfAwareness {
                 "",
                 Status::Unknown,
             );
+        if !self.follow.is_empty() {
+            let pairs: Vec<String> = self
+                .follow
+                .iter()
+                .map(|(d, v)| format!("{d} follows vehicle {v}"))
+                .collect();
+            p = p.row("Drone motion", pairs.join("; "), "", Status::Unknown);
+        }
         if self.bus.unsigned > 0 {
             p = p.row(
                 "Events delivered unsigned (sign_every sampling)",
@@ -1946,6 +2006,39 @@ impl RfAwareness {
 }
 
 /// Sink adapter so the simulator can write into the module's buffer.
+/// Hand each followed vehicle's latest state to the simulator. A vehicle without a
+/// valid position (or disarmed) is treated as not airborne: its drone is silent.
+fn apply_follow(sim: &mut Simulator, follow: &[(String, String)], states: &VehicleStates) {
+    for (drone, vehicle) in follow {
+        let Some(v) = states.by_id.get(vehicle) else {
+            continue;
+        };
+        let airborne = v.position_valid && v.armed != Some(false);
+        let st = if v.position_valid {
+            rfn_sim::ExternalDroneState {
+                t_s: v.t_s,
+                lat: v.lat_deg,
+                lon: v.lon_deg,
+                alt_msl_m: v.alt_msl_m,
+                // North-east-down to east-north-up.
+                vel_enu_mps: [v.vel_ned_mps[1], v.vel_ned_mps[0], -v.vel_ned_mps[2]],
+                airborne,
+            }
+        } else {
+            let o = sim.origin();
+            rfn_sim::ExternalDroneState {
+                t_s: v.t_s,
+                lat: o.lat,
+                lon: o.lon,
+                alt_msl_m: o.alt_m,
+                vel_enu_mps: [0.0; 3],
+                airborne: false,
+            }
+        };
+        sim.set_drone_state(drone, st);
+    }
+}
+
 struct Collect<'a>(&'a mut VecSink);
 
 impl EventSink for Collect<'_> {
@@ -1969,6 +2062,11 @@ impl Module for RfAwareness {
 
     fn step(&mut self, ctx: &mut StepCtx<'_>) -> Result<(), SimError> {
         let target = ctx.time.t_ms;
+        if !self.follow.is_empty()
+            && let Some(states) = ctx.shared.get::<VehicleStates>()
+        {
+            apply_follow(&mut self.sim, &self.follow, states);
+        }
         while !self.sim.is_finished() {
             let next = (self.sim.now_ms() + self.sim.dt_ms()).min(self.sim.duration_ms());
             if next > target {

@@ -1,0 +1,23 @@
+[package]
+name = "log-ingest"
+description = "Reads a vehicle's own flight logs (PX4 ULog, ArduPilot DataFlash, MAVLink tlog, EdgeTX/ELRS telemetry CSV) into one time-aligned link table and feeds link-health. Receive-side log parsing only."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+rfn-types = { workspace = true, features = ["std"] }
+link-health = { path = "../link-health" }
+heapless = { workspace = true }
+thiserror = { version = "2" }
+
+[dev-dependencies]
+# Independent MAVLink implementation (MIT/Apache-2.0), used only in tests to encode
+# reference frames that our own tlog parser must read. Same version and features as
+# crates/vehicle so the workspace builds one copy.
+mavlink = { version = "0.19.1", default-features = false, features = ["std", "dialect-development"] }
+
+[lints]
+workspace = true

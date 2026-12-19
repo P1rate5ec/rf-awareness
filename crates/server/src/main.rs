@@ -1,4 +1,8 @@
-//! `rfn-server [--config <path>]` (default `rfn-server.toml`).
+//! `rfn-server [--config <path>] [--allow-public-http]` (default `rfn-server.toml`).
+//!
+//! The server speaks plain HTTP with bearer tokens. It refuses to listen on a
+//! non-loopback address unless `--allow-public-http` or `RFN_ALLOW_PUBLIC_HTTP=1` is given
+//! (see [`server::config::check_bind`]).
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -17,6 +21,7 @@ async fn main() -> anyhow::Result<()> {
 
     let mut args = std::env::args().skip(1);
     let mut cfg_path = PathBuf::from("rfn-server.toml");
+    let mut allow_public_http = server::config::public_http_allowed_by_env();
     while let Some(a) = args.next() {
         match a.as_str() {
             "--config" | "-c" => {
@@ -25,9 +30,10 @@ async fn main() -> anyhow::Result<()> {
                     .map(PathBuf::from)
                     .context("--config needs a path")?
             }
+            "--allow-public-http" => allow_public_http = true,
             "--help" | "-h" => {
                 println!(
-                    "usage: rfn-server [--config <path>]   (see crates/server/rfn-server.example.toml)"
+                    "usage: rfn-server [--config <path>] [--allow-public-http]   (see crates/server/rfn-server.example.toml)"
                 );
                 return Ok(());
             }
@@ -35,17 +41,35 @@ async fn main() -> anyhow::Result<()> {
         }
     }
     let cfg = Config::load(&cfg_path).with_context(|| format!("loading {}", cfg_path.display()))?;
+    if server::config::check_bind(cfg.bind, allow_public_http)? {
+        let banner = "!".repeat(72);
+        tracing::warn!("{banner}");
+        tracing::warn!(
+            addr = %cfg.bind,
+            "PUBLIC PLAIN-HTTP BIND: bearer tokens, tracks and alerts cross the network \
+             UNENCRYPTED (no TLS). Use only on a trusted network or behind a TLS reverse proxy."
+        );
+        tracing::warn!("{banner}");
+    }
     let state = server::build_state(&cfg).await?;
 
     tokio::spawn(server::retention_loop(
         state.store.clone(),
         cfg.retention,
         Duration::from_secs(cfg.retention_interval_s),
+        cfg.raw_iq_dir.clone(),
     ));
-    // TODO(integration): spawn the Zenoh subscriber -> envelope verification -> fusion
-    // -> server::ingest / server::publish_alert pipeline here.
+    // Zenoh subscriber -> envelope verification -> store -> fusion (`[bus]` section).
+    // TODO(integration): alert engine -> server::publish_alert.
+    let bus_link = match &cfg.bus {
+        Some(b) => Some(server::bus_link::start(state.clone(), b, &cfg.nodes).await?),
+        None => None,
+    };
 
-    let app = server::router(state, Some(cfg.static_dir.clone()));
+    let mut app = server::router(state, Some(cfg.static_dir.clone()));
+    if let Some(l) = &bus_link {
+        app = app.layer(axum::Extension(l.board.clone()));
+    }
     let listener = tokio::net::TcpListener::bind(cfg.bind)
         .await
         .with_context(|| format!("binding {}", cfg.bind))?;
@@ -55,5 +79,8 @@ async fn main() -> anyhow::Result<()> {
             let _ = tokio::signal::ctrl_c().await;
         })
         .await?;
+    if let Some(l) = bus_link {
+        l.close().await;
+    }
     Ok(())
 }

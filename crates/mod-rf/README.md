@@ -47,6 +47,7 @@ mod_rf::register(&mut reg);            // registers the kind "rf-awareness"
 | `field_period_s` | `5` | Minimum simulated time between checks whether a heatmap must be recomputed. |
 | `coverage` | `true` | Publish the detection-coverage field. |
 | `events_artifact` | `false` | Keep every event and offer `events.jsonl` (operator fields written as `null`). |
+| `follow_vehicle` | none | Table rfn-sim drone id -> vehicle id of a `vehicles` module (`crates/mod-world`) listed before this one, e.g. `follow_vehicle = { f1 = "survey" }`. That drone then takes position, velocity and power state from the vehicle every step instead of flying its own waypoints, so the vehicle, the RF drone, its Remote ID, its links and its fused track share one trajectory. A vehicle without a valid position (or disarmed) makes its drone silent. Unknown drone or vehicle ids, or no vehicles module, stop the build with an error. The drone entity gets `follows_vehicle` and the pipeline panel a "Drone motion" row. Without this setting nothing changes. Example: `scenarios/platform/rf-vehicles.toml`. |
 
 Unknown settings are rejected with the module name and the offending key.
 

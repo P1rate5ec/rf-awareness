@@ -1,6 +1,6 @@
 # Design rules (legal lines as enforced constraints)
 
-Status: Phase 0, 2026-12-17. Source: plan section 2 (13-rf-implementation-plan.md).
+Status: Phase 0, 2026-12-19. Source: plan section 2 (13-rf-implementation-plan.md).
 This is not legal advice. These rules are conservative engineering constraints to be
 confirmed by Canadian counsel before any customer pilot.
 
@@ -12,7 +12,7 @@ Run the checks locally:
 
 ```sh
 cargo xtask compliance                    # R1, R3, R4, R8, R9 on the whole tree
-cargo xtask compliance --only r4 --binary target/release/hub-daemon   # R4 symbols
+cargo xtask compliance --only r4 --binary target/release/rfn-server   # R4 symbols
 cargo deny check licenses bans sources    # licences + banned crates (R8)
 cargo clippy --workspace --all-targets -- -D warnings                 # R4 disallowed methods
 ```
@@ -27,7 +27,7 @@ cargo clippy --workspace --all-targets -- -D warnings                 # R4 disal
 | R4 | Never transmit | `sdr-source` rx only; clippy `disallowed-methods` | `xtask` R4 source + binary symbols | automated |
 | R5 | Privacy (PIPEDA) | `PersonalInfo<T>`, retention jobs, RBAC, audit | `store`/`server` integration tests | type in `rfn-types`; tests week 8 |
 | R6 | Customer radios only with consent | `ConsentRecord`; PTT adapter refuses without one | `alerts` unit test `Err(NoConsent)` | Phase 0 week 10 |
-| R7 | Raw IQ is research data | lab-mode capture, band allow-list, 72 h auto-delete | `policy` test: 450 MHz capture refused | Phase 0 week 4-5 |
+| R7 | Raw IQ is research data | `sdr-source` capture policy, band allow-list, 72 h auto-delete (`sdr-source/src/retention.rs`, run by `server`'s retention loop) | `crates/sdr-source/tests/policy.rs` (450 MHz refused, expired captures purged); `crates/server/tests/raw_iq_retention.rs` (purge scheduled) | automated |
 | R8 | mcudeck is a dev tool only | never in a manifest | `xtask` banned crates + `cargo deny` | automated |
 | R9 | Honest claims | word list | `xtask` R9 | automated |
 | R10 | Transmitting parts are certified modules | BOM rule | BOM review checklist (below) | manual, per hardware revision |
@@ -45,7 +45,8 @@ Enforced by:
   frame. [`r1_fields.rs`](../crates/xtask/src/r1_fields.rs) parses every file in
   `crates/rfn-types/src/` with `syn` and fails on any struct or enum-variant field whose
   type is or contains a byte buffer (`Vec<u8>`, `&[u8]`, `heapless::Vec<u8, N>`,
-  `[u8; N]`, `Bytes`, `Option<...>` of these, or a local type alias of one) unless it is
+  `[u8; N]`, `Bytes`, `Option<...>` of these, `i8` element types, or a local type alias
+  of one or of the element type, e.g. `type Octet = u8`) unless it is
   listed in [`compliance/allowlist.toml`](../compliance/allowlist.toml) with a reason.
   Allowed today: `Envelope.payload` (our own postcard-encoded `Event`), `Envelope.sig`,
   `NodeId.0`, `SignedPart.payload` (borrowed view of `Envelope.payload` for signing).
@@ -54,12 +55,16 @@ Enforced by:
   dependency tables (including `package = "..."` renames and git URLs) against
   [`compliance/banned-crates.toml`](../compliance/banned-crates.toml): voice vocoders
   (Codec2, P25 IMBE/AMBE+2, M17), FM/AM audio demodulators, Wi-Fi handshake capture,
-  FPV video payload parsers. The same list is in [`deny.toml`](../deny.toml) for
-  `cargo deny`; a unit test keeps the two in sync.
+  FPV video payload parsers. `[patch.*]` and `[replace]` sections are checked too, so a
+  banned crate cannot hide behind an innocent name as a source override. The same list
+  is in [`deny.toml`](../deny.toml) for `cargo deny`; a unit test keeps the two in sync.
 - **Firmware filter** (`firmware/node-esp32`, Phase 0 week 11): the Wi-Fi sniffer
   callback returns a parsed Remote ID message or `None`; other frames become
   (channel, RSSI, frame-type counters). Acceptance test: 100k random 802.11 frames,
   nothing but counters leaves the filter.
+
+Only modules marked exactly `#[cfg(test)]` are skipped; `cfg(not(test))`,
+`cfg(any(test, ...))` and features whose name contains "test" are checked.
 
 Known limits: `String`/`heapless::String` fields are not treated as byte buffers, and
 type aliases from other crates are not resolved. Code review covers those.
@@ -80,7 +85,10 @@ feature `proprietary-droneid`, not compiled into release builds until counsel si
 Check: [`r3_features.rs`](../crates/xtask/src/r3_features.rs) reads every
 `Cargo.toml` and fails if the feature is reachable from `default` (directly, through
 other features, or as `dep/proprietary-droneid` / `dep?/proprietary-droneid`), or if a
-non-optional dependency is declared with `features = ["proprietary-droneid"]`. The list
+non-optional dependency is declared with `features = ["proprietary-droneid"]`. An
+optional dependency declared with the feature is allowed only while `default` does not
+switch that dependency on (`dep:x`, the implicit feature `x`, or `x/f`; `x?/f` does not
+enable it). The list
 of off-by-default features is [`compliance/features.toml`](../compliance/features.toml).
 CI also builds every binary in release profile with default features.
 
@@ -97,9 +105,14 @@ Enforced by:
 - [`r4_tx.rs`](../crates/xtask/src/r4_tx.rs), source: every `.rs` file under `crates/`
   and `firmware/` is tokenised; identifiers `tx_stream`, `TxStream`, `activate_tx`,
   `write_stream`, `transmit`, `start_tx`, `tx_streamer` (exactly, or followed by `_`)
-  fail outside the allow-list in [`compliance/tx-apis.toml`](../compliance/tx-apis.toml),
-  which is empty. Comments and strings do not count; `retransmit` and `transmitter`
-  do not match.
+  fail outside the allow-list in [`compliance/tx-apis.toml`](../compliance/tx-apis.toml).
+  The allow-list has one entry: `crates/netsim/src/phy.rs`, where smoltcp's
+  `phy::Device` trait requires a method with a listed name; it only appends packets to
+  the network simulator's in-memory queue
+  ([ADR 0003](adr/0003-netsim-smoltcp-device.md), awaiting the founder's review). Files
+  compiled in through `#[path = "..."]` or `include!("...")` are scanned too, wherever
+  they live, and what an allow-listed file pulls in is still checked. Comments and
+  strings do not count; `retransmit` and `transmitter` do not match.
 - [`r4_tx.rs`](../crates/xtask/src/r4_tx.rs), binaries: `--binary PATH` reads symbol,
   dynamic-symbol and import tables (ELF, Mach-O, PE), demangles Rust names, and fails on
   `tx_stream`, `SoapySDRDevice_writeStream`, `hackrf_start_tx` and similar. CI runs it on
@@ -121,7 +134,10 @@ Controller/operator location and operator ID are personal information. `Personal
 row. Never log these values. Default retention and access: see
 [privacy-defaults.md](privacy-defaults.md). Checks (owned by `store`/`server`, week 8):
 retention test deletes 8-day-old controller locations and keeps 8-day-old detections;
-every `PersonalInfo` read writes an audit row; alert text contains no `PersonalInfo`.
+every `PersonalInfo` read writes an audit row; alert text contains no `PersonalInfo`, and
+no alert sink (webhook included, whatever its role) is ever sent operator data
+(`alerts` tests). Retention ages every stored row by min(node timestamp, server receive
+time), so a node clock running ahead cannot extend it (`store` tests).
 
 ## R6 Customer radios only with written consent
 
@@ -134,8 +150,20 @@ channel without one. Check: adapter start without consent returns `Err(NoConsent
 Raw IQ can contain other people's communications even if never demodulated. Field builds
 store features and power spectra only. Raw IQ capture is a lab-mode command, limited to
 drone ISM bands (902-928 MHz, 2400-2483.5 MHz, 5725-5850 MHz) and GNSS L1 noise,
-auto-deleted after 72 h unless labelled own-drone or public-dataset. Check (owned by
-`policy`): a capture request for 450 MHz (PTT band) is refused.
+auto-deleted after 72 h unless labelled own-drone or public-dataset.
+
+Enforced by `sdr-source`: `CapturePolicy::r7()` refuses captures outside those bands
+before anything is written, and every real capture is stamped with `rfn:expires`
+(created + 72 h). [`retention.rs`](../crates/sdr-source/src/retention.rs)
+`purge_expired(dir, now_ns)` deletes expired, unlabelled captures; `rfn-server` runs it
+on each retention run when `raw_iq_dir` is set in its config (default: unset, so no
+directory is purged until one is configured).
+
+Checks: [`crates/sdr-source/tests/policy.rs`](../crates/sdr-source/tests/policy.rs) (a
+450 MHz PTT-band capture is refused and writes nothing; captures are purged at the
+deadline, labelled ones kept) and
+[`crates/server/tests/raw_iq_retention.rs`](../crates/server/tests/raw_iq_retention.rs)
+(the server's retention loop deletes an expired capture and keeps a fresh one).
 
 ## R8 mcudeck is a dev tool only
 
@@ -156,6 +184,15 @@ Check: [`r9_words.rs`](../crates/xtask/src/r9_words.rs) scans `README.md`, `docs
 `web/`, crate and firmware READMEs, scenario files, and the string literals and doc
 comments of every Rust file. Matching is case-insensitive and by substring, so
 inflections count; a hyphen in a listed word also matches a space, `_` or nothing.
+
+## How the checks walk the tree
+
+All `xtask` checks share one directory walker
+([`walk.rs`](../crates/xtask/src/walk.rs)). It skips `.git` and `.venv` by name, but
+`target` only when it is a Cargo build directory (holds `CACHEDIR.TAG`) and `dist` /
+`node_modules` only next to a `package.json`, so a source module called `src/dist/` or
+`src/target/` is still scanned. Each hardening above has a fixture or unit test in
+`crates/xtask`.
 
 ## R10 Transmitting parts are certified modules
 

@@ -25,6 +25,10 @@ pub struct Config {
     /// How often the retention job runs, in seconds. Default 3600.
     #[serde(default = "default_retention_interval")]
     pub retention_interval_s: u64,
+    /// Directory of raw IQ (SigMF) captures. If set, each retention run deletes expired
+    /// captures there (R7, `sdr_source::retention::purge_expired`). Default: none.
+    #[serde(default)]
+    pub raw_iq_dir: Option<PathBuf>,
     /// Static API tokens. Phase 0-1 only; TODO(phase1): local accounts (argon2) and
     /// short-lived session cookies, OIDC later (plan 4.5).
     #[serde(default)]
@@ -32,6 +36,9 @@ pub struct Config {
     /// Nodes to register at startup.
     #[serde(default)]
     pub nodes: Vec<NodeConfig>,
+    /// Zenoh ingest (`crate::bus_link`); off when absent.
+    #[serde(default)]
+    pub bus: Option<crate::bus_link::BusSection>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -75,6 +82,35 @@ fn default_static_dir() -> PathBuf {
 }
 fn default_retention_interval() -> u64 {
     3600
+}
+
+/// Environment variable that allows `bind` on a non-loopback address. The server
+/// speaks plain HTTP with bearer tokens (no TLS yet); exposing it beyond the host is
+/// only safe behind a TLS-terminating reverse proxy or on an isolated network.
+pub const ALLOW_PUBLIC_HTTP_ENV: &str = "RFN_ALLOW_PUBLIC_HTTP";
+
+/// `true` if `RFN_ALLOW_PUBLIC_HTTP` holds exactly `1`.
+pub fn public_http_allowed_by_env() -> bool {
+    std::env::var(ALLOW_PUBLIC_HTTP_ENV).is_ok_and(|v| v == "1")
+}
+
+/// Startup check for the listen address. Loopback addresses (`127.0.0.0/8`, `::1`,
+/// IPv4-mapped loopback) are always fine. Anything else (including `0.0.0.0` / `::`)
+/// is refused unless `allow_public_http`; with it, returns `Ok(true)` and the caller
+/// must log a loud warning.
+pub fn check_bind(addr: SocketAddr, allow_public_http: bool) -> Result<bool, ConfigError> {
+    if addr.ip().to_canonical().is_loopback() {
+        return Ok(false);
+    }
+    if allow_public_http {
+        return Ok(true);
+    }
+    Err(ConfigError::Invalid(format!(
+        "bind = {addr} is not a loopback address. rfn-server speaks plain HTTP: bearer \
+         tokens and data would cross the network unencrypted. Bind to 127.0.0.1 behind a \
+         TLS reverse proxy, or set {ALLOW_PUBLIC_HTTP_ENV}=1 (or pass --allow-public-http) \
+         if the network is trusted."
+    )))
 }
 
 /// Minimum accepted token length.
@@ -137,6 +173,9 @@ impl Config {
                 "retention_interval_s must be > 0".into(),
             ));
         }
+        if let Some(b) = &self.bus {
+            b.validate().map_err(ConfigError::Invalid)?;
+        }
         Ok(())
     }
 }
@@ -181,6 +220,50 @@ mod tests {
         assert_eq!(c.tokens.len(), 4);
         assert_eq!(c.nodes.len(), 1);
         assert!(!format!("{:?}", c.tokens[0]).contains(&c.tokens[0].token));
+    }
+
+    #[test]
+    fn bind_check_refuses_public_http_without_opt_in() {
+        let ok_loopback = [
+            "127.0.0.1:8080",
+            "127.1.2.3:80",
+            "[::1]:8080",
+            "[::ffff:127.0.0.1]:8080",
+        ];
+        for a in ok_loopback {
+            assert!(!check_bind(a.parse().unwrap(), false).unwrap(), "{a}");
+            assert!(!check_bind(a.parse().unwrap(), true).unwrap(), "{a}");
+        }
+        let public = [
+            "0.0.0.0:8080",
+            "[::]:8080",
+            "192.168.1.10:8080",
+            "10.0.0.1:443",
+            "[2001:db8::1]:8080",
+            "[::ffff:192.0.2.1]:8080",
+        ];
+        for a in public {
+            assert!(
+                matches!(
+                    check_bind(a.parse().unwrap(), false),
+                    Err(ConfigError::Invalid(ref m)) if m.contains(ALLOW_PUBLIC_HTTP_ENV)
+                ),
+                "{a}"
+            );
+            // With the opt-in it starts, flagged for a warning.
+            assert!(check_bind(a.parse().unwrap(), true).unwrap(), "{a}");
+        }
+        // The default bind passes without opt-in.
+        assert!(!check_bind(default_bind(), false).unwrap());
+    }
+
+    #[test]
+    fn raw_iq_dir_defaults_to_none() {
+        let c = Config::from_toml_str("db_path = \":memory:\"").unwrap();
+        assert_eq!(c.raw_iq_dir, None);
+        let c =
+            Config::from_toml_str("db_path = \"x\"\nraw_iq_dir = \"/var/lib/rfn/iq\"\n").unwrap();
+        assert_eq!(c.raw_iq_dir, Some(PathBuf::from("/var/lib/rfn/iq")));
     }
 
     #[test]

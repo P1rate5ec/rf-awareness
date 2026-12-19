@@ -5,7 +5,7 @@ use alerts::{
 use async_trait::async_trait;
 use fusion::geo::geo_point;
 use fusion::{
-    Associator, Enu, Fusion, FusionConfig, LocalFrame, NodeInfo, NodeRegistry, Role, VerifiedEvent,
+    Associator, Enu, Fusion, FusionConfig, LocalFrame, NodeInfo, NodeRegistry, VerifiedEvent,
 };
 use proptest::prelude::*;
 use rfn_types::{
@@ -509,12 +509,11 @@ async fn one_shot_server(status: u16) -> (String, tokio::task::JoinHandle<(Strin
     (url, h)
 }
 
-fn hook(url: String, include: bool, role: Role) -> WebhookSink {
+fn hook(url: String) -> WebhookSink {
     WebhookSink::new(WebhookConfig {
         id: "ptt".into(),
         url,
-        include_personal_info: include,
-        role,
+        include_personal_info: false,
         timeout_ms: 5000,
         bearer_token: Some("test-token".into()),
     })
@@ -522,13 +521,11 @@ fn hook(url: String, include: bool, role: Role) -> WebhookSink {
 }
 
 #[tokio::test]
-async fn webhook_posts_json_without_personal_info_by_default() {
+async fn webhook_posts_json_without_personal_info() {
     let al = sample_alert();
+    assert!(al.operator.is_some(), "sample must carry operator info");
     let (url, srv) = one_shot_server(200).await;
-    let r = hook(url, false, Role::Investigator)
-        .send(&al)
-        .await
-        .unwrap();
+    let r = hook(url).send(&al).await.unwrap();
     assert_eq!(r.status, Some(200));
     assert!(!r.personal_info_exposed);
     let (head, body) = srv.await.unwrap();
@@ -551,39 +548,36 @@ async fn webhook_posts_json_without_personal_info_by_default() {
     );
     assert!(v.get("operator").is_none());
     assert!(!body.contains(OP_ID));
+    assert!(!body.contains("438601200") && !body.contains("43.86012"));
 }
 
-#[tokio::test]
-async fn webhook_personal_info_needs_flag_and_investigator() {
+/// docs/privacy-defaults.md: alert sinks never get `PersonalInfo`, regardless of role.
+/// A config that asks for it (even one still carrying the old `role = "investigator"`
+/// key) is refused rather than silently honoured or silently ignored.
+#[test]
+fn webhook_refuses_personal_info_config_regardless_of_role() {
+    for role in ["operator", "investigator", "admin"] {
+        let cfg: WebhookConfig = toml::from_str(&format!(
+            "id = \"ptt\"\nurl = \"http://127.0.0.1:9/\"\ninclude_personal_info = true\nrole = \"{role}\"\n"
+        ))
+        .unwrap();
+        assert!(matches!(WebhookSink::new(cfg), Err(SinkError::Config(_))));
+    }
+    // An old `role = "investigator"` key without the flag is harmless: no operator object.
+    let cfg: WebhookConfig =
+        toml::from_str("id = \"ptt\"\nurl = \"http://127.0.0.1:9/\"\nrole = \"investigator\"\n")
+            .unwrap();
+    let sink = WebhookSink::new(cfg).unwrap();
     let al = sample_alert();
-    // Flag set but non-investigator role: still nothing.
-    let (url, srv) = one_shot_server(200).await;
-    let r = hook(url, true, Role::Operator).send(&al).await.unwrap();
-    assert!(!r.personal_info_exposed);
-    let (_, body) = srv.await.unwrap();
-    assert!(!body.contains(OP_ID) && !body.contains("operator"));
-
-    // Flag + investigator: exact operator info in a separate object, never in text.
-    let (url, srv) = one_shot_server(202).await;
-    let r = hook(url, true, Role::Investigator).send(&al).await.unwrap();
-    assert!(r.personal_info_exposed);
-    assert_eq!(r.status, Some(202));
-    let (_, body) = srv.await.unwrap();
-    let v: serde_json::Value = serde_json::from_str(&body).unwrap();
-    assert_eq!(v["operator"]["operator_id"], OP_ID);
-    assert_eq!(v["operator"]["position"]["lat_e7"], 438_601_200);
-    assert_eq!(v["operator"]["position_precision"], "exact");
-    assert!(!v["text"].as_str().unwrap().contains(OP_ID));
+    let body = serde_json::to_string(&sink.payload(&al)).unwrap();
+    assert!(!body.contains("operator") && !body.contains(OP_ID));
 }
 
 #[tokio::test]
 async fn webhook_reports_http_errors() {
     let al = sample_alert();
     let (url, srv) = one_shot_server(500).await;
-    let e = hook(url, false, Role::Operator)
-        .send(&al)
-        .await
-        .unwrap_err();
+    let e = hook(url).send(&al).await.unwrap_err();
     assert!(matches!(e, SinkError::Status(500)));
     srv.await.unwrap();
     // Nothing listening.
@@ -591,7 +585,7 @@ async fn webhook_reports_http_errors() {
     let dead = format!("http://{}/", l.local_addr().unwrap());
     drop(l);
     assert!(matches!(
-        hook(dead, false, Role::Operator).send(&al).await,
+        hook(dead).send(&al).await,
         Err(SinkError::Transport(_))
     ));
 }

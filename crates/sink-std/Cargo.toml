@@ -1,0 +1,35 @@
+[package]
+name = "sink-std"
+description = "Standards sinks: fusion tracks, alerts and link-health events out as Cursor on Target (TAK) and SAPIENT (BSI Flex 335 v2.0). Data networking only; never sends anything to a radio."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+# cottak 2.x needs Rust 1.88; the rest of the workspace still builds on 1.85.
+rust-version = "1.88"
+publish.workspace = true
+
+[dependencies]
+rfn-types = { workspace = true, features = ["std"] }
+fusion = { path = "../fusion" }
+alerts = { path = "../alerts" }
+link-health = { path = "../link-health" }
+# Cursor on Target model and XML writer (MIT OR Apache-2.0). No default features: we
+# only need the XML model (cottak-core), not TAK Protocol protobuf or the async client.
+cottak = { version = "2", default-features = false }
+time = "0.3"
+# SAPIENT BSI Flex 335 bindings (MIT OR Apache-2.0), pre-generated: no protoc needed.
+sapient-rs = { version = "0.2", default-features = false, features = ["v2_0"] }
+prost = "0.14"
+prost-types = "0.14"
+ulid = "1"
+uuid = "1"
+thiserror = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+rfn-sim = { path = "../rfn-sim" }
+# Independent XML parser for the escaping tests (same version cottak uses).
+quick-xml = "0.42"
+heapless.workspace = true
+
+[lints]
+workspace = true

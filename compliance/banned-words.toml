@@ -4,8 +4,9 @@
 # jamming) or describe mitigation, which this receive-only product does not do.
 # Matching is case-insensitive by substring; `-` also matches a space, `_` or nothing.
 # This file and the xtask fixtures are excluded from the scan.
+# Keep `words` on one line: crates/report/tests/report.rs reads it without a TOML parser.
 
-words = ["unjammable", "non-jammable", "defeat", "neutralise", "neutralize"]
+words = ["unjammable", "non-jammable", "jam-proof", "defeat", "neutralise", "neutralize"]
 
 # Text files scanned line by line.
 text = [

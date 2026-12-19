@@ -49,8 +49,9 @@ fn cutoff(now_ns: i64, days: u32) -> i64 {
 }
 
 impl Store {
-    /// Delete everything older than the policy relative to `now_ns` (row time = event
-    /// timestamp `ts_ns`). Personal info is also unlinked from RID observations.
+    /// Delete everything older than the policy relative to `now_ns` (row time = `ts_ns`,
+    /// which for node data is min(event timestamp, server receive time), see
+    /// [`Store::insert_event`]). Personal info is also unlinked from RID observations.
     /// Appends an audit row `retention.run` with the deleted counts (no row content).
     pub async fn run_retention(
         &self,
