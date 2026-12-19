@@ -19,7 +19,7 @@ those links), on a real whole-Earth map with real terrain elevation.
   packet loss, delay). We do not generate transmit-ready waveforms.
 - **Metadata only** (R1) and **honest claims** (R9, R14): outputs say "likely cause" with
   a confidence, and every model states its standard, validity range and how it was checked.
-- **Licences.** Link only permissive crates (MIT, Apache-2.0, BSD, 0BSD, ISC, Zlib,
+- **Licences.** The project itself is AGPL-3.0-only (since 2026-12-18). Link only permissive crates (MIT, Apache-2.0, BSD, 0BSD, ISC, Zlib,
   Unicode). MPL-2.0 needs the founder's sign-off, so avoid it unless there is no
   alternative and say so. Never link GPL, LGPL or AGPL code. GPL tools may be used only
   as separate processes or to check our numbers.

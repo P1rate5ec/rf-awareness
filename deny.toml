@@ -43,7 +43,7 @@ unused-allowed-license = "allow"
 exceptions = []
 
 [licenses.private]
-# Our own crates are `publish = false` and Apache-2.0.
+# Our own crates are `publish = false` and AGPL-3.0-only.
 ignore = true
 
 [bans]

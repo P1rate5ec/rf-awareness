@@ -5,7 +5,7 @@ members = ["node-esp32"]
 [workspace.package]
 edition = "2024"
 version = "0.1.0"
-license = "Apache-2.0"
+license = "AGPL-3.0-only"
 # Pinned to the toolchain used in CI. The esp-hal 1.3 / esp-radio 1.0.0-rc.0 generation
 # needs rustc 1.100; until CI moves, the MSRV-aware resolver keeps us on esp-hal 1.2.x.
 rust-version = "1.97"
