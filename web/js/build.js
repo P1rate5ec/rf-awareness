@@ -150,7 +150,7 @@ export function initBuild(host) {
     formEl.append(h('h2', { text: 'Conditions' }));
     const cond = [
       { key: 'temperature_c', label: 'Air temperature', unit: '°C', min: -40, max: 40, step: 1, value: 20 },
-      { key: 'payload_g', label: 'Extra payload', unit: 'g', min: 0, max: 5000, step: 50, value: 0 },
+      { key: 'payload_g', label: 'Extra payload', unit: 'g', min: 0, max: 5000, step: 50, value: typeof defaults.extra_mass_g === 'number' ? defaults.extra_mass_g : 0 },
       { key: 'wind_mps', label: 'Wind', unit: 'm/s', min: 0, max: 25, step: 0.5, value: 0 },
     ].map((cdef) => {
       const input = /** @type {HTMLInputElement} */ (h('input', { type: 'range', min: cdef.min, max: cdef.max, step: cdef.step, value: cdef.value }));
@@ -196,7 +196,7 @@ function renderError(out, title, detail) {
 function renderResult(out, data) {
   clear(out);
   if (!isObj(data)) { renderError(out, 'The answer was not a JSON object.', fmtVal(data)); return; }
-  /** @type {{name: string, value: any, unit: string}[]} */ const cards = [];
+  /** @type {{name: string, value: any, unit: string, key?: string}[]} */ const cards = [];
   /** @type {{title: string, draw: (c: HTMLCanvasElement) => void, legend?: string[]}[]} */ const charts = [];
   /** @type {any[]} */ let warnings = [];
   /** @type {[string, any][]} */ const raw = [];
@@ -204,7 +204,7 @@ function renderResult(out, data) {
   /** Sort one value into cards, charts or raw output by its shape. */
   const place = (/** @type {string} */ name, /** @type {any} */ v, depth = 0) => {
     if (v === null || v === undefined) return;
-    if (typeof v !== 'object') { const su = typeof v === 'number' ? splitUnit(name) : { name: human(name), unit: '' }; cards.push({ name: su.name, value: v, unit: su.unit }); return; }
+    if (typeof v !== 'object') { const su = typeof v === 'number' ? splitUnit(name) : { name: human(name), unit: '' }; cards.push({ name: su.name, value: v, unit: su.unit, key: name }); return; }
     if (Array.isArray(v)) {
       if (!v.length) return;
       if (v.every((x) => typeof x === 'number')) { charts.push({ title: human(name), draw: (c) => drawLines(c, [{ x: v.map((_x, i) => i), y: v }]) }); return; }
@@ -240,8 +240,15 @@ function renderResult(out, data) {
 
   for (const [k, v] of Object.entries(data)) {
     if (/^warnings?$|^notes$|^issues$|^errors$/.test(k) && Array.isArray(v)) warnings = warnings.concat(v);
-    else if (/vehicle|definition|selection|echo/.test(k)) raw.push([k, v]);
+    else if (k === 'metric_order') continue; // the order the server wants the metric cards in, used below
+    else if (/vehicle|definition|selection|echo|report/.test(k)) raw.push([k, v]);
     else place(k, v, k === 'metrics' ? 0 : 1);
+  }
+
+  if (Array.isArray(data.metric_order)) {
+    // JSON objects carry no order worth trusting, so the server may list the metric keys in reading order.
+    const rank = (/** @type {{key?: string}} */ c) => { const i = data.metric_order.indexOf(c.key); return i < 0 ? data.metric_order.length : i; };
+    cards.sort((a, b) => rank(a) - rank(b));
   }
 
   out.append(h('h2', { text: 'Warnings' }));

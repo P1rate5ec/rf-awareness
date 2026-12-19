@@ -105,6 +105,8 @@ change, but should know):
 
 - **`events`** may be the events new in that frame or a rolling window: duplicates
   (same `t_ms`, module, kind, entity, text) are dropped.
+- **The same `t_ms` again** means the server re-sent the current frame with a new `state`
+  or `speed` (pause, play, speed change): series keep one point for that time.
 - **Time going backwards** (a frame with a lower `t_ms` than the last) means restart or
   seek: charts, trails and the event log start again.
 - **Field ids contain `/`** and are sent as path segments:
@@ -112,7 +114,9 @@ change, but should know):
   `updated_t_ms` in `frame.fields` changes.
 - **`seek`** sends `value` in simulated milliseconds; **`speed`** a number; **`load`** a
   scenario id from `meta.scenarios`. After `load` the dashboard reads `/api/sim/meta`
-  again. A WebSocket message `{"type":"meta",…}` is also accepted as new meta.
+  again. A WebSocket message `{"type":"meta",…}` is also accepted as new meta; when both
+  carry the same meta it is applied once. A meta with another `scenario` id clears the
+  layer list and the charts.
 - **Replay files** may start with a `{"type":"meta",…}` line; without one, title, origin
   and duration are worked out from the frames.
 - **Links** whose two ends are both on Earth are drawn on the map (as a great-circle arc
@@ -136,7 +140,14 @@ change, but should know):
   become cards, `warnings` a list (strings or `{severity, text}`), a map of numbers named
   like `*_breakdown*` a bar chart, an array of rows with two or more numeric columns a
   line chart, `vehicle*` raw JSON. A `default_selection` object in the catalogue
-  preselects parts. Without the server the tab says so and shows no numbers.
+  preselects parts, and its `extra_mass_g` sets the extra-payload slider. A
+  `metric_order` array of metric keys gives the order of the cards. `report` keys are
+  shown as raw JSON. Without the server the tab says so and shows no numbers. `sim serve`
+  shapes the `drone-build` report for this in `crates/sim/src/build_api.rs`.
+- **Report tab**: live, `GET /api/sim/report` is asked each time the tab opens (the
+  report covers the run so far). HTML is shown in a sandboxed frame; a 404 with a JSON
+  `error` is shown as "No report for this scenario". The browser console logs that 404.
+  An export without `report_html` says the recording has no report.
 
 ## Map layers and network use
 
@@ -159,6 +170,9 @@ img-src 'self' data: blob: https://tile.openstreetmap.org https://s3.amazonaws.c
 connect-src 'self' ws: wss: https://tile.openstreetmap.org https://s3.amazonaws.com;
 worker-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'none'
 ```
+
+`sim serve` sends this policy plus `frame-ancestors 'self'` (`crates/sim/src/server.rs`),
+and a stricter one with `sandbox` for the report page.
 
 The single-file export needs inline scripts and `blob:` modules by its nature, so it is
 meant to be opened from disk, not served under this policy.

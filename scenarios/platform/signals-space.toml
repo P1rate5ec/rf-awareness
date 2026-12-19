@@ -1,0 +1,61 @@
+# Signals in space: a GEO broadcast downlink through a rain event, the Earth-Mars link,
+# and what real TCP and bundles do over a Mars-length delay. Simulated only.
+
+[sim]
+id = "signals-space"
+title = "Signals in space: satellite broadcast, Mars, TCP against bundles"
+description = "Blockstream Satellite downlink at Ajax through a rain event; Earth to Mars distance, light time and data rate over ten model days; the same 100 kB sent as real TCP and as bundles over a 4-minute one-way delay; TCP over a GEO hop."
+duration_s = 240
+dt_ms = 1000
+frame_ms = 1000
+seed = 7
+start_utc = "2027-03-20T04:00:00Z"
+origin = { lat = 43.85, lon = -79.03, zoom = 3.0 }
+speed = 10.0
+
+[[module]]
+kind = "satcom"
+name = "blocksat"
+system = "blockstream"
+beam = "G18"
+dish_diameter_m = 0.60
+lnb_noise_figure_db = 0.7
+block_bytes = 1.5e6
+[module.site]
+name = "Ajax"
+lat = 43.8509
+lon = -79.0204
+alt_m = 90
+[[module.rain_events]]
+start_s = 60
+end_s = 100
+rate_mm_h = 12
+[[module.rain_events]]
+start_s = 100
+end_s = 150
+rate_mm_h = 60
+
+[[module]]
+kind = "deep-space"
+name = "deep"
+remote = "mars"
+# 1 s of platform time = 1 h of model time: the run covers ten model days.
+time_scale = 3600
+
+# The headline comparison: the same 100 kB over a 4-minute one-way delay, as real TCP
+# and as bundles. 240 s of platform time x 60 = 4 h of model time.
+[[module]]
+kind = "net-transfer"
+name = "mars-net"
+protocol = "both"
+preset = "mars"
+time_scale = 60
+from_entity = "deep/earth"
+to_entity = "deep/mars"
+
+[[module]]
+kind = "net-transfer"
+name = "geo-net"
+protocol = "tcp"
+preset = "geo"
+time_scale = 0.1

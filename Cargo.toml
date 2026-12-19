@@ -22,3 +22,11 @@ rfn-types = { path = "crates/rfn-types" }
 
 [workspace.lints.clippy]
 disallowed_methods = "deny"
+
+# Signature maths is very slow unoptimised; the simulation signs every event.
+[profile.dev.package.curve25519-dalek]
+opt-level = 3
+[profile.dev.package.ed25519-dalek]
+opt-level = 3
+[profile.dev.package.sha2]
+opt-level = 3

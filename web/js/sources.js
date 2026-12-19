@@ -163,7 +163,9 @@ export class LiveSource {
     if (!r.ok) throw new Error(`control ${action}: HTTP ${r.status}`);
     if (action === 'load') {
       const m = await fetchJson('/api/sim/meta', 4000);
-      if (m) { this.meta = m; this.onMeta(m); }
+      // The server also sends the new meta on the WebSocket. Applying the same meta twice would
+      // clear the frame that arrived in between, so it is applied here only when it differs.
+      if (m && JSON.stringify(m) !== JSON.stringify(this.meta)) { this.meta = m; this.onMeta(m); }
     }
   }
 

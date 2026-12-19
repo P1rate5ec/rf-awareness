@@ -1,6 +1,6 @@
 [package]
 name = "mod-signals"
-description = "Simulation platform modules (mod-signals)."
+description = "Simulation platform modules for the general signal layer: point-to-point links, LoRa networks, HF, GNSS, satellite broadcast, deep space and network transfers."
 edition.workspace = true
 version.workspace = true
 license.workspace = true
@@ -10,9 +10,21 @@ publish.workspace = true
 [dependencies]
 simkit = { path = "../simkit" }
 sim-services = { path = "../sim-services" }
+terrain = { path = "../terrain" }
+propagation = { path = "../propagation" }
+itm-ntia = { path = "../itm" }
+sig-hf = { path = "../sig-hf" }
+sig-lora = { path = "../sig-lora" }
+sig-gnss = { path = "../sig-gnss" }
+sig-sat = { path = "../sig-sat" }
+sig-deepspace = { path = "../sig-deepspace" }
+netsim = { path = "../netsim" }
 serde = { version = "1", features = ["derive", "std"] }
 serde_json = "1"
 toml = "1"
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+terrain = { path = "../terrain" }

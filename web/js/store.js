@@ -56,7 +56,10 @@ export function emit(topic, arg) {
 
 /** @param {Meta} meta */
 export function setMeta(meta) {
+  const before = store.meta.scenario;
   store.meta = meta || {};
+  // Another scenario: its modules and kinds replace the layer list, they are not added to the old one.
+  if (store.meta.scenario !== before) { store.modulesSeen.clear(); store.kindsSeen.clear(); store.hidden.modules.clear(); store.hidden.kinds.clear(); }
   for (const m of store.meta.modules || []) if (m && m.name) store.modulesSeen.add(m.name);
   emit('meta', store.meta);
   emit('catalog');
@@ -90,6 +93,8 @@ export function ingest(frames) {
       if (!s || typeof s.value !== 'number' || !Number.isFinite(s.value)) continue;
       let h = store.series.get(s.key);
       if (!h) { h = { t: [], v: [] }; store.series.set(s.key, h); catalogChanged = true; }
+      // The same time again (a live server re-sends the current frame on pause, play and speed): replace, do not repeat.
+      if (h.t.length && h.t[h.t.length - 1] === f.t_ms) { h.v[h.v.length - 1] = s.value; continue; }
       h.t.push(f.t_ms); h.v.push(s.value);
       if (h.t.length > SERIES_CAP) { h.t.splice(0, SERIES_CAP / 4); h.v.splice(0, SERIES_CAP / 4); }
     }

@@ -1842,6 +1842,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "include_dir"
+version = "0.7.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "923d117408f1e49d914f1a379a309cffe4f18c05cf4e3d12e613a15fc81bd0dd"
+dependencies = [
+ "include_dir_macros",
+]
+
+[[package]]
+name = "include_dir_macros"
+version = "0.7.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7cab85a7ed0bd5f0e76d93846e0147172bed2e2d3f859bcc33a8d9699cad1a75"
+dependencies = [
+ "proc-macro2",
+ "quote",
+]
+
+[[package]]
 name = "indexmap"
 version = "1.9.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2260,10 +2279,20 @@ dependencies = [
 name = "mod-rf"
 version = "0.1.0"
 dependencies = [
+ "alerts",
+ "fusion",
+ "itm-ntia",
+ "link-health",
+ "propagation",
+ "report",
+ "rfn-envelope",
+ "rfn-sim",
+ "rfn-types",
  "serde",
  "serde_json",
  "sim-services",
  "simkit",
+ "terrain",
  "toml",
 ]
 
@@ -2271,10 +2300,19 @@ dependencies = [
 name = "mod-signals"
 version = "0.1.0"
 dependencies = [
+ "itm-ntia",
+ "netsim",
+ "propagation",
  "serde",
  "serde_json",
+ "sig-deepspace",
+ "sig-gnss",
+ "sig-hf",
+ "sig-lora",
+ "sig-sat",
  "sim-services",
  "simkit",
+ "terrain",
  "toml",
 ]
 
@@ -2282,11 +2320,14 @@ dependencies = [
 name = "mod-world"
 version = "0.1.0"
 dependencies = [
+ "drone-build",
  "serde",
  "serde_json",
  "sim-services",
  "simkit",
+ "terrain",
  "toml",
+ "vehicle",
 ]
 
 [[package]]
@@ -3860,6 +3901,32 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "77549399552de45a898a580c1b41d445bf730df867cc44e6c0233bbc4b8329de"
 dependencies = [
  "rand_core 0.6.4",
+]
+
+[[package]]
+name = "sim"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "clap",
+ "drone-build",
+ "futures-util",
+ "http-body-util",
+ "include_dir",
+ "mod-rf",
+ "mod-signals",
+ "mod-world",
+ "serde",
+ "serde_json",
+ "simkit",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tokio-tungstenite 0.30.0",
+ "toml",
+ "tower",
+ "tower-http 0.7.1",
 ]
 
 [[package]]

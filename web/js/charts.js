@@ -173,5 +173,13 @@ export function initCharts() {
   const drawSoon = throttle(draw, 200);
   on('frame', () => { syncKeys(); drawSoon(); });
   on('reset', () => { knownKeys = -1; });
+  // Another scenario has other series: its charts start again from the defaults.
+  let scenario = store.meta.scenario;
+  on('meta', (/** @type {{scenario?: string}} */ meta) => {
+    if (meta.scenario === scenario) return;
+    scenario = meta.scenario;
+    for (const ch of charts.values()) ch.el.remove();
+    charts.clear(); userTouched = false; knownKeys = -1;
+  });
   return { draw, add: (/** @type {string} */ k) => { userTouched = true; add(k); draw(); } };
 }

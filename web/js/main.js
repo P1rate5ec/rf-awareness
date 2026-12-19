@@ -223,11 +223,31 @@ function initReport() {
     const embed = /** @type {any} */ (window).__SIM_EMBED__;
     const frame = /** @type {HTMLIFrameElement} */ (h('iframe', { title: 'Link-health report', sandbox: '', referrerpolicy: 'no-referrer' }));
     if (embed && typeof embed.report_html === 'string') { frame.srcdoc = embed.report_html; host.append(frame); loaded = true; return; }
-    let ok = false;
-    if (/^https?:$/.test(location.protocol)) {
-      try { const r = await fetch('/api/sim/report', { method: 'GET' }); ok = r.ok && (r.headers.get('content-type') || '').includes('html'); } catch { ok = false; }
+    if (embed && embed.frames) {
+      host.append(h('div', { class: 'state' }, h('h2', { text: 'No report in this recording' }),
+        h('p', { text: 'No module of the recorded scenario wrote a report, so none was embedded in this file.' })));
+      loaded = true; return;
     }
-    if (ok) { frame.src = '/api/sim/report'; host.append(frame); loaded = true; return; }
+    // Live: the report describes the run so far, so it is asked for again each time the tab opens.
+    let ok = false, served = false, why = '';
+    if (/^https?:$/.test(location.protocol)) {
+      try {
+        const r = await fetch('/api/sim/report', { method: 'GET' });
+        const ct = r.headers.get('content-type') || '';
+        ok = r.ok && ct.includes('html');
+        served = ok || ct.includes('json');
+        if (!ok && ct.includes('json')) { const j = await r.json(); why = String((j && (j.error || j.message)) || ''); }
+      } catch { ok = false; }
+    }
+    if (ok) { frame.src = '/api/sim/report'; host.append(frame); return; }
+    if (served) {
+      host.append(h('div', { class: 'state' },
+        h('h2', { text: 'No report for this scenario' }),
+        h('p', { text: why || 'No module in this scenario provides a report.' }),
+        h('p', { class: 'hint', text: 'A report appears here when a module of the running scenario writes one, for example the link-health report.' }),
+        h('button', { type: 'button', class: 'btn', onclick: () => { $('tabbtn-report').click(); } }, 'Try again')));
+      return;
+    }
     host.append(h('div', { class: 'state' },
       h('h2', { text: 'The report needs the server' }),
       h('p', null, 'The link-health report is written by the simulation server at ', h('code', { text: '/api/sim/report' }), '. It is not available in this mode.'),

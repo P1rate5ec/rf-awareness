@@ -1,0 +1,34 @@
+# Built-in demo of the platform itself: no radio model, only geometry and a clock.
+# It is the template for a new module kind (see README.md in this directory) and the
+# scenario `sim serve` opens when no other is named.
+
+[sim]
+id = "clock-demo"
+title = "Clock demo"
+description = "Platform self-test: three points circle a hub near Ajax, Ontario. Geometry only, no radio model."
+duration_s = 240
+dt_ms = 100
+frame_ms = 500
+seed = 7
+start_utc = "2027-01-15T14:00:00Z"
+origin = { lat = 43.85, lon = -79.03, zoom = 13.5 }
+speed = 4.0
+
+[[module]]
+kind = "clock-demo"
+name = "clock"
+# Centre of the circles. Defaults to sim.origin when left out.
+center = { lat = 43.85, lon = -79.03 }
+# Number of moving points (1 to 12).
+count = 3
+# Radius of the first circle; each further point is 35 % farther out.
+radius_m = 600.0
+# Time the first point takes for one lap; each further point is 30 % slower.
+period_s = 90.0
+# Height of the hub above mean sea level, and of the points above the hub.
+ground_alt_m = 90.0
+height_agl_m = 60.0
+# The link between the first two points turns "warn" beyond this range.
+warn_range_m = 1200.0
+# The distance field is recomputed this often (simulated seconds).
+field_every_s = 5.0

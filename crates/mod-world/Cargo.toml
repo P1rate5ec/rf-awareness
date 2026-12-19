@@ -1,15 +1,27 @@
 [package]
 name = "mod-world"
-description = "Simulation platform modules (mod-world)."
+description = "Simulation platform modules for the real-world base: terrain elevation service and planning profiles, vehicle motion, and drone build checks."
 edition.workspace = true
 version.workspace = true
 license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[lib]
+path = "src/lib.rs"
+
+[features]
+default = []
+# Read-only MAVLink vehicle backend (PX4 SITL / ArduPilot SITL telemetry). Off by default:
+# it listens on a UDP socket and is not reproducible.
+mavlink = ["vehicle/mavlink"]
+
 [dependencies]
 simkit = { path = "../simkit" }
 sim-services = { path = "../sim-services" }
+terrain = { path = "../terrain" }
+vehicle = { path = "../vehicle" }
+drone-build = { path = "../drone-build" }
 serde = { version = "1", features = ["derive", "std"] }
 serde_json = "1"
 toml = "1"
